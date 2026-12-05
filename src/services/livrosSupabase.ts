@@ -87,6 +87,9 @@ export async function listarLivrosSupabase(usuarioId: string): Promise<Livro[]> 
       genero: String(l.genero ?? ''),
       paginas: l.paginas == null ? null : Number(l.paginas),
       capa: String(l.capa_url ?? ''),
+      isbn: String(l.isbn ?? ''),
+      anoPublicacao: l.ano_publicacao == null ? null : Number(l.ano_publicacao),
+      sinopse: String(l.sinopse ?? ''),
       formato: formatosPorLivro.get(id)?.[0] ?? 'fisico',
       formatos: formatosPorLivro.get(id) ?? [],
       possui: (formatosPorLivro.get(id)?.length ?? 0) > 0,
@@ -118,6 +121,16 @@ export async function listarLivrosSupabase(usuarioId: string): Promise<Livro[]> 
   }).sort((a, b) => b.criadoEm.localeCompare(a.criadoEm));
 }
 
+/** Colunas já existentes em public.livros (isbn, ano_publicacao, sinopse); vazio é gravado como null. */
+function camposBibliograficos(dados: DadosLivro) {
+  const ano = dados.anoPublicacao;
+  return {
+    isbn: dados.isbn?.trim() || null,
+    ano_publicacao: ano != null && Number.isSafeInteger(ano) ? ano : null,
+    sinopse: dados.sinopse?.trim() || null,
+  };
+}
+
 export class CadastroParcialError extends Error {
   constructor(public readonly livroId: string, etapa: string, causa: unknown) {
     super(`O livro foi criado no Supabase (ID ${livroId}), mas não foi possível concluir ${etapa}: ${erroDe(causa)}. Atualize a estante antes de tentar novamente para evitar duplicatas.`);
@@ -133,6 +146,7 @@ export async function cadastrarLivroSupabase(dados: DadosLivro, usuarioId: strin
     titulo: dados.titulo, autor: dados.autor || null,
     genero: dados.genero || null, paginas: dados.paginas,
     capa_url: dados.capa || null,
+    ...camposBibliograficos(dados),
   });
   if (erroLivro) throw new Error(`Cadastro não realizado: ${erroLivro.message}`);
 
@@ -192,6 +206,7 @@ export async function editarLivroSupabase(id: string, usuarioId: string, dados: 
   await alterar('livros', id, {
     titulo: dados.titulo, autor: dados.autor || null, genero: dados.genero || null,
     paginas: dados.paginas, capa_url: dados.capa || null,
+    ...camposBibliograficos(dados),
   }, 'dados bibliográficos');
   for (const formato of adicionar) {
     const { error } = await supabase.from('exemplares').insert({

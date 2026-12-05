@@ -23,6 +23,10 @@ export interface Livro {
   genero: string;
   paginas: number | null;
   capa: string;
+  /** Dados bibliográficos opcionais; ausentes nos backups antigos. */
+  isbn?: string;
+  anoPublicacao?: number | null;
+  sinopse?: string;
   formato: FormatoLivro;
   /** Lista dos formatos que a pessoa possui; ausente nos backups antigos. */
   formatos?: FormatoLivro[];

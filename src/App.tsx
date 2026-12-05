@@ -547,11 +547,14 @@ export default function App() {
                   <dt>Status</dt><dd>{ROTULOS_STATUS[detalhes.status]}</dd>
                   <dt>Gênero</dt><dd>{detalhes.genero || 'Não informado'}</dd>
                   <dt>Páginas</dt><dd>{detalhes.paginas ?? 'Não informado'}</dd>
+                  <dt>ISBN</dt><dd>{detalhes.isbn || 'Não informado'}</dd>
+                  <dt>Ano de publicação</dt><dd>{detalhes.anoPublicacao ?? 'Não informado'}</dd>
                   <dt>Nota pessoal</dt><dd>{detalhes.nota === null ? 'Sem avaliação' : `${detalhes.nota.toLocaleString('pt-BR')} / 10`}</dd>
                   <dt>Favorito</dt><dd>{detalhes.favorito ? 'Sim ♥' : 'Não'}</dd>
                   <dt>Lista de desejos</dt><dd>{detalhes.desejo ? 'Sim' : 'Não'}</dd>
                   <dt>Cadastrado em</dt><dd>{detalhes.criadoEm && !Number.isNaN(Date.parse(detalhes.criadoEm)) ? new Date(detalhes.criadoEm).toLocaleDateString('pt-BR') : 'Não informado'}</dd>
                 </dl>
+                {detalhes.sinopse && <p className="ficha-sinopse">{detalhes.sinopse}</p>}
               </div>
             </div>
             {(() => {

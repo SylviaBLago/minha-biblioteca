@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { X, Save, Search, LoaderCircle } from 'lucide-react';
-import { buscarLivrosInternet, type LivroEncontrado } from '../services/buscaLivros';
+import { buscarLivrosInternet, classificarBusca, type LivroEncontrado } from '../services/buscaLivros';
 import type { DadosLivro, Livro, FormatoLivro, StatusLivro } from '../types/livro';
 import { ROTULOS_STATUS, formatosDoLivro } from '../types/livro';
 
@@ -17,6 +17,9 @@ function dadosIniciais(livro?: Livro | null): DadosLivro {
     genero: livro?.genero ?? '',
     paginas: livro?.paginas ?? null,
     capa: livro?.capa ?? '',
+    isbn: livro?.isbn ?? '',
+    anoPublicacao: livro?.anoPublicacao ?? null,
+    sinopse: livro?.sinopse ?? '',
     formato: livro?.formato ?? 'fisico',
     formatos: livro ? formatosDoLivro(livro) : [],
     possui: livro ? formatosDoLivro(livro).length > 0 : false,
@@ -38,6 +41,8 @@ export default function FormularioLivro({ livro, aoSalvar, aoFechar }: Props) {
   const [consultando, setConsultando] = useState(false);
   const [erroConsulta, setErroConsulta] = useState('');
   const [mostrarResultados, setMostrarResultados] = useState(false);
+  const [avisoIsbn, setAvisoIsbn] = useState('');
+  const [sugestaoGenero, setSugestaoGenero] = useState('');
   const variasLeituras = (livro?.historico?.length ?? 0) > 1;
 
   useEffect(() => {
@@ -50,11 +55,16 @@ export default function FormularioLivro({ livro, aoSalvar, aoFechar }: Props) {
 
   useEffect(() => {
     const termo = termoCatalogo.trim();
-    if (termo.length < 3) {
+    setAvisoIsbn('');
+    if (termo.length < 3 || classificarBusca(termo) === 'isbn_invalido') {
       setResultados([]);
       setConsultando(false);
       setMostrarResultados(false);
       setErroConsulta('');
+      if (termo.length >= 3) {
+        const digitos = termo.replace(/[\s-]/g, '').length;
+        setAvisoIsbn(`Um ISBN tem 10 ou 13 dígitos; este número tem ${digitos}. Confira o número digitado.`);
+      }
       return;
     }
     const controle = new AbortController();
@@ -77,13 +87,18 @@ export default function FormularioLivro({ livro, aoSalvar, aoFechar }: Props) {
   }, [termoCatalogo]);
 
   function selecionarResultado(resultado: LivroEncontrado) {
+    const ano = /^\d{4}/.test(resultado.ano) ? Number(resultado.ano.slice(0, 4)) : null;
     setDados(atual => ({
       ...atual, titulo: resultado.titulo,
       autor: resultado.autor || atual.autor,
-      genero: resultado.genero || atual.genero,
       paginas: resultado.paginas ?? atual.paginas,
       capa: resultado.capa || atual.capa,
+      isbn: resultado.isbn || atual.isbn,
+      anoPublicacao: ano ?? atual.anoPublicacao,
+      sinopse: resultado.sinopse || atual.sinopse,
     }));
+    // O gênero dos catálogos vem em inglês ou sem padrão: fica só como sugestão.
+    setSugestaoGenero(resultado.genero.trim());
     setMostrarResultados(false);
     setTermoCatalogo('');
     setResultados([]);
@@ -100,7 +115,7 @@ export default function FormularioLivro({ livro, aoSalvar, aoFechar }: Props) {
       window.alert('A data de conclusão não pode ser anterior à data de início.');
       return;
     }
-    aoSalvar({ ...dados, paginaAtual: Number(paginaTexto || 0), desejo: (dados.formatos ?? []).length === 0 && dados.desejo, titulo: dados.titulo.trim(), autor: dados.autor.trim(), genero: dados.genero.trim(), capa: dados.capa.trim() });
+    aoSalvar({ ...dados, paginaAtual: Number(paginaTexto || 0), desejo: (dados.formatos ?? []).length === 0 && dados.desejo, titulo: dados.titulo.trim(), autor: dados.autor.trim(), genero: dados.genero.trim(), capa: dados.capa.trim(), isbn: (dados.isbn ?? '').trim(), sinopse: (dados.sinopse ?? '').trim() });
   }
 
   return (
@@ -114,10 +129,11 @@ export default function FormularioLivro({ livro, aoSalvar, aoFechar }: Props) {
           {!livro && <section className="busca-catalogo" aria-label="Buscar livro na internet">
             <div className="campo-livro">
               <label htmlFor="busca-catalogo-entrada"><Search size={15} /> Buscar por título ou ISBN</label>
-              <input id="busca-catalogo-entrada" type="search" autoComplete="off" value={termoCatalogo}
+              <input id="busca-catalogo-entrada" type="search" autoComplete="off" autoFocus value={termoCatalogo}
                 onChange={e => setTermoCatalogo(e.target.value)} placeholder="Ex.: Matéria Escura ou 978..." />
               <small>Selecione uma sugestão para preencher os dados. Você poderá revisar antes de salvar.</small>
             </div>
+            {avisoIsbn && <p className="busca-catalogo-estado" role="status">{avisoIsbn}</p>}
             {consultando && <p className="busca-catalogo-estado" role="status"><LoaderCircle size={15} /> Buscando livros...</p>}
             {erroConsulta && <p className="busca-catalogo-estado" role="alert">{erroConsulta} O cadastro manual continua disponível.</p>}
             {mostrarResultados && !consultando && !erroConsulta && <div className="busca-catalogo-resultados" aria-label="Sugestões de livros">
@@ -128,10 +144,14 @@ export default function FormularioLivro({ livro, aoSalvar, aoFechar }: Props) {
                   </button>)}
             </div>}
           </section>}
-          <div className="campo-livro"><label htmlFor="livro-titulo">Título *</label><input id="livro-titulo" required autoFocus maxLength={200} value={dados.titulo} onChange={(e) => atualizar('titulo', e.target.value)} placeholder="Ex.: Matéria Escura" /></div>
+          <div className="campo-livro"><label htmlFor="livro-titulo">Título *</label><input id="livro-titulo" required autoFocus={!!livro} maxLength={200} value={dados.titulo} onChange={(e) => atualizar('titulo', e.target.value)} placeholder="Ex.: Matéria Escura" /></div>
           <div className="campo-livro"><label htmlFor="livro-autor">Autor(a) *</label><input id="livro-autor" required maxLength={160} value={dados.autor} onChange={(e) => atualizar('autor', e.target.value)} placeholder="Ex.: Blake Crouch" /></div>
           <div className="formulario-grade">
-            <div className="campo-livro"><label htmlFor="livro-genero">Gênero</label><input id="livro-genero" maxLength={100} value={dados.genero} onChange={(e) => atualizar('genero', e.target.value)} placeholder="Ficção científica" /></div>
+            <div className="campo-livro"><label htmlFor="livro-isbn">ISBN</label><input id="livro-isbn" maxLength={20} inputMode="numeric" value={dados.isbn ?? ''} onChange={(e) => atualizar('isbn', e.target.value)} placeholder="Ex.: 9788535914849" /></div>
+            <div className="campo-livro"><label htmlFor="livro-ano">Ano de publicação</label><input id="livro-ano" type="number" min="1" max="2100" value={dados.anoPublicacao ?? ''} onChange={(e) => atualizar('anoPublicacao', e.target.value === '' ? null : Number(e.target.value))} /></div>
+          </div>
+          <div className="formulario-grade">
+            <div className="campo-livro"><label htmlFor="livro-genero">Gênero</label><input id="livro-genero" maxLength={100} value={dados.genero} onChange={(e) => atualizar('genero', e.target.value)} placeholder="Ficção científica" />{sugestaoGenero && sugestaoGenero !== dados.genero && <small className="sugestao-genero">Sugestão do catálogo: “{sugestaoGenero}” <button type="button" onClick={() => atualizar('genero', sugestaoGenero)}>Usar</button></small>}</div>
             <div className="campo-livro"><label htmlFor="livro-paginas">Páginas</label><input id="livro-paginas" type="number" min="1" max="100000" value={dados.paginas ?? ''} onChange={(e) => atualizar('paginas', e.target.value === '' ? null : Number(e.target.value))} /></div>
             <div className="campo-livro"><label>Exemplares que possuo</label>
               <div className="formulario-opcoes formulario-posse">
@@ -164,6 +184,7 @@ export default function FormularioLivro({ livro, aoSalvar, aoFechar }: Props) {
           )}
           <p className="observacao-exemplares">Deixe as duas opções desmarcadas se ainda não possui o livro. Ao marcar um exemplar, o livro sai automaticamente da lista de desejos.</p>
           <div className="campo-livro"><label htmlFor="livro-capa">Endereço da capa (URL)</label><input id="livro-capa" type="url" value={dados.capa} onChange={(e) => atualizar('capa', e.target.value)} placeholder="https://..." /><small>Opcional. Por enquanto, use o endereço de uma imagem disponível na internet.</small></div>
+          <div className="campo-livro"><label htmlFor="livro-sinopse">Sinopse</label><textarea id="livro-sinopse" rows={4} maxLength={5000} value={dados.sinopse ?? ''} onChange={(e) => atualizar('sinopse', e.target.value)} placeholder="Opcional." /></div>
           <div className="formulario-grade">
             {!variasLeituras && <div className="campo-livro"><label htmlFor="livro-nota">Nota pessoal (0 a 10)</label><input id="livro-nota" type="number" min="0" max="10" step="0.5" value={dados.nota ?? ''} onChange={(e) => atualizar('nota', e.target.value === '' ? null : Number(e.target.value))} /></div>}
             <div className="formulario-opcoes"><label><input type="checkbox" checked={dados.desejo && (dados.formatos ?? []).length === 0} disabled={(dados.formatos ?? []).length > 0} onChange={(e) => atualizar('desejo', e.target.checked)} /> Na lista de desejos</label>{!variasLeituras && <label><input type="checkbox" checked={dados.favorito} onChange={(e) => atualizar('favorito', e.target.checked)} /> Livro favorito</label>}</div>
