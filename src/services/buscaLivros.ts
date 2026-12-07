@@ -60,6 +60,9 @@ async function consultarGoogle(busca: string, porIsbn: boolean, signal?: AbortSi
   url.searchParams.set('q', porIsbn ? 'isbn:' + busca : busca);
   url.searchParams.set('maxResults', String(RESULTADOS_POR_CONSULTA));
   url.searchParams.set('printType', 'books');
+  // Sem chave própria, o Google responde 429 (a cota compartilhada sem chave é zero).
+  const chave = import.meta.env.VITE_GOOGLE_BOOKS_API_KEY?.trim();
+  if (chave) url.searchParams.set('key', chave);
   const resposta = await fetch(url.toString(), { signal });
   if (!resposta.ok) throw new Error('Google Books: HTTP ' + resposta.status);
   const json = await resposta.json() as { items?: VolumeGoogle[] };
@@ -100,14 +103,37 @@ async function consultarOpenLibrary(busca: string, porIsbn: boolean, signal?: Ab
       isbn: porIsbn ? busca : '',
       editora: item.publisher?.[0] ?? '', ano: item.first_publish_year?.toString() ?? '',
       sinopse: '',
-      emPortugues: (item.language ?? []).includes('por'),
+      // A Open Library informa os idiomas de todas as edições da obra, então esse dado
+      // não identifica a edição em português; a ordenação usa o título (ver ordenarResultados).
+      emPortugues: false,
     }];
   });
 }
 
-/** Edições em português primeiro; dentro de cada grupo, mantém a ordem de relevância do catálogo. */
-function priorizarPortugues(resultados: LivroEncontrado[]): LivroEncontrado[] {
-  return [...resultados.filter(r => r.emPortugues), ...resultados.filter(r => !r.emPortugues)];
+/** Minúsculas, sem acentos e sem pontuação, para comparar títulos. */
+function palavras(texto: string): string[] {
+  return texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(' ').filter(Boolean);
+}
+
+/** Proporção das palavras digitadas que aparecem no título (0 a 1). */
+function semelhancaTitulo(busca: string, titulo: string): number {
+  const termos = palavras(busca);
+  if (termos.length === 0) return 0;
+  const doTitulo = new Set(palavras(titulo));
+  return termos.filter(t => doTitulo.has(t)).length / termos.length;
+}
+
+/**
+ * Ordena as sugestões: primeiro pela semelhança entre o título e o texto digitado,
+ * depois por edição em português; empates mantêm a ordem de relevância do catálogo.
+ * Na busca por ISBN, a semelhança é zero para todos e vale só o critério de idioma.
+ */
+function ordenarResultados(resultados: LivroEncontrado[], busca: string, porIsbn: boolean): LivroEncontrado[] {
+  return resultados
+    .map((r, posicao) => ({ r, posicao, nota: porIsbn ? 0 : semelhancaTitulo(busca, r.titulo) }))
+    .sort((a, b) => (b.nota - a.nota) || (Number(b.r.emPortugues) - Number(a.r.emPortugues)) || (a.posicao - b.posicao))
+    .map(x => x.r);
 }
 
 export async function buscarLivrosInternet(termo: string, signal?: AbortSignal): Promise<LivroEncontrado[]> {
@@ -121,13 +147,13 @@ export async function buscarLivrosInternet(termo: string, signal?: AbortSignal):
   // Falhas de rede, bloqueios de origem ou limites do Google não impedem a busca alternativa.
   try {
     const resultados = await consultarGoogle(consulta, porIsbn, signal);
-    if (resultados.length > 0) return priorizarPortugues(resultados);
+    if (resultados.length > 0) return ordenarResultados(resultados, consulta, porIsbn);
   } catch (erro) {
     if (signal?.aborted) throw erro;
     console.warn('Busca Google Books indisponível; tentando Open Library:', erro);
   }
   try {
-    return priorizarPortugues(await consultarOpenLibrary(consulta, porIsbn, signal));
+    return ordenarResultados(await consultarOpenLibrary(consulta, porIsbn, signal), consulta, porIsbn);
   } catch (erro) {
     if (signal?.aborted) throw erro;
     console.error('Falha também na busca Open Library:', erro);
