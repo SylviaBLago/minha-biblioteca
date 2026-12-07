@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { X, Save, Search, LoaderCircle } from 'lucide-react';
-import { buscarLivrosInternet, classificarBusca, type LivroEncontrado } from '../services/buscaLivros';
+import { buscarCapaPorIsbn, buscarLivrosInternet, classificarBusca, type LivroEncontrado } from '../services/buscaLivros';
 import type { DadosLivro, Livro, FormatoLivro, StatusLivro } from '../types/livro';
 import { ROTULOS_STATUS, formatosDoLivro } from '../types/livro';
 
@@ -99,6 +99,12 @@ export default function FormularioLivro({ livro, aoSalvar, aoFechar }: Props) {
     }));
     // O gênero dos catálogos vem em inglês ou sem padrão: fica só como sugestão.
     setSugestaoGenero(resultado.genero.trim());
+    // Sem capa no catálogo: tenta a capa da mesma edição pelo ISBN, sem substituir uma capa já informada.
+    if (!resultado.capa && resultado.isbn) {
+      void buscarCapaPorIsbn(resultado.isbn).then(capa => {
+        if (capa) setDados(atual => (atual.capa || atual.isbn !== resultado.isbn ? atual : { ...atual, capa }));
+      });
+    }
     setMostrarResultados(false);
     setTermoCatalogo('');
     setResultados([]);

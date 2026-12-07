@@ -160,3 +160,21 @@ export async function buscarLivrosInternet(termo: string, signal?: AbortSignal):
     throw new Error('Os catálogos estão indisponíveis. Confira sua conexão e tente novamente.');
   }
 }
+
+/**
+ * Procura a capa de uma edição pelo ISBN no acervo de capas da Open Library.
+ * Com default=false, o serviço responde 404 quando não há capa; a imagem é carregada
+ * antes de ser usada, para que só endereços que realmente exibem uma capa sejam devolvidos.
+ */
+export function buscarCapaPorIsbn(isbn: string, limiteMs = 6000): Promise<string> {
+  const numero = isbn.replace(/[\s-]/g, '').toUpperCase();
+  if (classificarBusca(numero) !== 'isbn') return Promise.resolve('');
+  const url = 'https://covers.openlibrary.org/b/isbn/' + numero + '-M.jpg?default=false';
+  return new Promise(resolve => {
+    const imagem = new Image();
+    const tempo = window.setTimeout(() => { imagem.src = ''; resolve(''); }, limiteMs);
+    imagem.onload = () => { window.clearTimeout(tempo); resolve(imagem.naturalWidth > 1 ? url : ''); };
+    imagem.onerror = () => { window.clearTimeout(tempo); resolve(''); };
+    imagem.src = url;
+  });
+}
