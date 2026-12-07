@@ -1,5 +1,6 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { X, Save, Search, LoaderCircle } from 'lucide-react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { X, Save, Search, LoaderCircle, Camera } from 'lucide-react';
+import LeitorIsbn, { leitorIsbnDisponivel } from './LeitorIsbn';
 import { buscarCapaPorIsbn, buscarLivrosInternet, classificarBusca, type LivroEncontrado } from '../services/buscaLivros';
 import type { DadosLivro, Livro, FormatoLivro, StatusLivro } from '../types/livro';
 import { ROTULOS_STATUS, formatosDoLivro } from '../types/livro';
@@ -43,6 +44,13 @@ export default function FormularioLivro({ livro, aoSalvar, aoFechar }: Props) {
   const [mostrarResultados, setMostrarResultados] = useState(false);
   const [avisoIsbn, setAvisoIsbn] = useState('');
   const [sugestaoGenero, setSugestaoGenero] = useState('');
+  const [podeEscanear] = useState(leitorIsbnDisponivel);
+  const [lendoIsbn, setLendoIsbn] = useState(false);
+  // Estável entre renderizações, para a câmera não reiniciar enquanto o leitor está aberto.
+  const receberIsbnLido = useCallback((isbn: string) => {
+    setLendoIsbn(false);
+    setTermoCatalogo(isbn);
+  }, []);
   const variasLeituras = (livro?.historico?.length ?? 0) > 1;
 
   useEffect(() => {
@@ -137,8 +145,10 @@ export default function FormularioLivro({ livro, aoSalvar, aoFechar }: Props) {
               <label htmlFor="busca-catalogo-entrada"><Search size={15} /> Buscar por título ou ISBN</label>
               <input id="busca-catalogo-entrada" type="search" autoComplete="off" autoFocus value={termoCatalogo}
                 onChange={e => setTermoCatalogo(e.target.value)} placeholder="Ex.: Matéria Escura ou 978..." />
+              {podeEscanear && !lendoIsbn && <button type="button" className="leitor-isbn-abrir" onClick={() => setLendoIsbn(true)}><Camera size={15} /> Escanear código de barras</button>}
               <small>Selecione uma sugestão para preencher os dados. Você poderá revisar antes de salvar.</small>
             </div>
+            {lendoIsbn && <LeitorIsbn aoLer={receberIsbnLido} aoFechar={() => setLendoIsbn(false)} />}
             {avisoIsbn && <p className="busca-catalogo-estado" role="status">{avisoIsbn}</p>}
             {consultando && <p className="busca-catalogo-estado" role="status"><LoaderCircle size={15} /> Buscando livros...</p>}
             {erroConsulta && <p className="busca-catalogo-estado" role="alert">{erroConsulta} O cadastro manual continua disponível.</p>}
