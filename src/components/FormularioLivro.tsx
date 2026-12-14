@@ -1,14 +1,47 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { X, Save, Search, LoaderCircle, Camera } from 'lucide-react';
 import LeitorIsbn, { leitorIsbnDisponivel } from './LeitorIsbn';
+import MesclarLivro from './MesclarLivro';
 import { buscarCapaPorIsbn, buscarLivrosInternet, classificarBusca, type LivroEncontrado } from '../services/buscaLivros';
-import type { DadosLivro, Livro, FormatoLivro, StatusLivro } from '../types/livro';
+import { encontrarDuplicatas } from '../services/verificarDuplicatas';
+import type { CamposBibliograficos, DadosLivro, Livro, FormatoLivro, StatusLivro } from '../types/livro';
 import { ROTULOS_STATUS, formatosDoLivro } from '../types/livro';
 
 interface Props {
   livro?: Livro | null;
-  aoSalvar: (dados: DadosLivro) => void;
+  /** Livros já cadastrados, para reconhecer quando a sugestão escolhida já está na biblioteca. */
+  livros?: Livro[];
+  aoSalvar: (dados: DadosLivro, ignorarDuplicidade?: boolean) => void;
+  /** Grava só os dados bibliográficos escolhidos na mesclagem. */
+  aoMesclar?: (livroId: string, campos: CamposBibliograficos) => void;
   aoFechar: () => void;
+}
+
+type Correspondencia = { livro: Livro; motivo: string };
+
+const somenteIsbn = (valor?: string) => (valor ?? '').replace(/[\s-]/g, '').toUpperCase();
+const tituloNormalizado = (valor: string) => valor.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .toLocaleLowerCase('pt-BR').replace(/[^a-z0-9]+/g, ' ').trim();
+
+/**
+ * Livros da biblioteca que parecem ser a sugestão escolhida: mesmo ISBN, mesmo título
+ * (o autor do catálogo pode trazer o tradutor junto) ou título e autor semelhantes.
+ */
+function procurarNaBiblioteca(item: LivroEncontrado, livros: Livro[]): Correspondencia[] {
+  const encontrados = new Map<string, Correspondencia>();
+  const isbn = somenteIsbn(item.isbn);
+  const titulo = tituloNormalizado(item.titulo);
+  for (const l of livros) {
+    if (isbn && somenteIsbn(l.isbn) === isbn) encontrados.set(l.id, { livro: l, motivo: 'Mesmo ISBN' });
+  }
+  for (const l of livros) {
+    if (!encontrados.has(l.id) && titulo && tituloNormalizado(l.titulo) === titulo) encontrados.set(l.id, { livro: l, motivo: 'Mesmo título' });
+  }
+  for (const d of encontrarDuplicatas({ titulo: item.titulo, autor: item.autor }, livros)) {
+    const l = livros.find(x => x.id === d.livro.id);
+    if (l && !encontrados.has(l.id)) encontrados.set(l.id, { livro: l, motivo: 'Título e autor semelhantes' });
+  }
+  return [...encontrados.values()];
 }
 
 function dadosIniciais(livro?: Livro | null): DadosLivro {
@@ -21,6 +54,7 @@ function dadosIniciais(livro?: Livro | null): DadosLivro {
     isbn: livro?.isbn ?? '',
     anoPublicacao: livro?.anoPublicacao ?? null,
     sinopse: livro?.sinopse ?? '',
+    editora: livro?.editora ?? '',
     formato: livro?.formato ?? 'fisico',
     formatos: livro ? formatosDoLivro(livro) : [],
     possui: livro ? formatosDoLivro(livro).length > 0 : false,
@@ -34,7 +68,7 @@ function dadosIniciais(livro?: Livro | null): DadosLivro {
   };
 }
 
-export default function FormularioLivro({ livro, aoSalvar, aoFechar }: Props) {
+export default function FormularioLivro({ livro, livros = [], aoSalvar, aoMesclar, aoFechar }: Props) {
   const [dados, setDados] = useState<DadosLivro>(() => dadosIniciais(livro));
   const [paginaTexto, setPaginaTexto] = useState(() => String(dadosIniciais(livro).paginaAtual ?? 0));
   const [termoCatalogo, setTermoCatalogo] = useState('');
@@ -52,6 +86,11 @@ export default function FormularioLivro({ livro, aoSalvar, aoFechar }: Props) {
     setTermoCatalogo(isbn);
   }, []);
   const variasLeituras = (livro?.historico?.length ?? 0) > 1;
+  // Sugestão escolhida que parece já estar na biblioteca, aguardando a decisão da usuária.
+  const [jaCadastrado, setJaCadastrado] = useState<{ item: LivroEncontrado; correspondencias: Correspondencia[] } | null>(null);
+  const [mesclando, setMesclando] = useState<{ existente: Livro; item: LivroEncontrado } | null>(null);
+  // "Cadastrar como novo" já confirmado: o aviso de duplicidade não precisa aparecer de novo ao salvar.
+  const [novoConfirmado, setNovoConfirmado] = useState(false);
 
   useEffect(() => {
     function aoTeclar(evento: KeyboardEvent) {
@@ -100,6 +139,18 @@ export default function FormularioLivro({ livro, aoSalvar, aoFechar }: Props) {
   }, [termoCatalogo]);
 
   function selecionarResultado(resultado: LivroEncontrado) {
+    setMostrarResultados(false);
+    setTermoCatalogo('');
+    setResultados([]);
+    const correspondencias = !livro && aoMesclar ? procurarNaBiblioteca(resultado, livros) : [];
+    if (correspondencias.length > 0) {
+      setJaCadastrado({ item: resultado, correspondencias });
+      return;
+    }
+    preencherComCatalogo(resultado);
+  }
+
+  function preencherComCatalogo(resultado: LivroEncontrado) {
     const ano = /^\d{4}/.test(resultado.ano) ? Number(resultado.ano.slice(0, 4)) : null;
     setDados(atual => ({
       ...atual, titulo: resultado.titulo,
@@ -109,6 +160,7 @@ export default function FormularioLivro({ livro, aoSalvar, aoFechar }: Props) {
       isbn: resultado.isbn || atual.isbn,
       anoPublicacao: ano ?? atual.anoPublicacao,
       sinopse: resultado.sinopse || atual.sinopse,
+      editora: resultado.editora || atual.editora,
     }));
     // O gênero dos catálogos vem em inglês ou sem padrão: fica só como sugestão.
     setSugestaoGenero(resultado.genero.trim());
@@ -118,9 +170,13 @@ export default function FormularioLivro({ livro, aoSalvar, aoFechar }: Props) {
         if (capa) setDados(atual => (atual.capa || atual.isbn !== resultado.isbn ? atual : { ...atual, capa }));
       });
     }
-    setMostrarResultados(false);
-    setTermoCatalogo('');
-    setResultados([]);
+  }
+
+  function cadastrarComoNovo() {
+    if (!jaCadastrado) return;
+    preencherComCatalogo(jaCadastrado.item);
+    setNovoConfirmado(true);
+    setJaCadastrado(null);
   }
 
   function atualizar<K extends keyof DadosLivro>(campo: K, valor: DadosLivro[K]) {
@@ -134,7 +190,7 @@ export default function FormularioLivro({ livro, aoSalvar, aoFechar }: Props) {
       window.alert('A data de conclusão não pode ser anterior à data de início.');
       return;
     }
-    aoSalvar({ ...dados, paginaAtual: Number(paginaTexto || 0), desejo: (dados.formatos ?? []).length === 0 && dados.desejo, titulo: dados.titulo.trim(), autor: dados.autor.trim(), genero: dados.genero.trim(), capa: dados.capa.trim(), isbn: (dados.isbn ?? '').trim(), sinopse: (dados.sinopse ?? '').trim() });
+    aoSalvar({ ...dados, paginaAtual: Number(paginaTexto || 0), desejo: (dados.formatos ?? []).length === 0 && dados.desejo, titulo: dados.titulo.trim(), autor: dados.autor.trim(), genero: dados.genero.trim(), capa: dados.capa.trim(), isbn: (dados.isbn ?? '').trim(), sinopse: (dados.sinopse ?? '').trim(), editora: (dados.editora ?? '').trim() }, novoConfirmado);
   }
 
   return (
@@ -144,6 +200,8 @@ export default function FormularioLivro({ livro, aoSalvar, aoFechar }: Props) {
           <div><span className="subtitulo">SUA COLEÇÃO</span><h2 id="titulo-modal">{livro ? 'Editar livro' : 'Adicionar livro'}</h2></div>
           <button type="button" className="botao-icone" onClick={aoFechar} aria-label="Fechar cadastro"><X size={21} /></button>
         </header>
+        {mesclando && aoMesclar ? <MesclarLivro existente={mesclando.existente} catalogo={mesclando.item}
+            aoVoltar={() => setMesclando(null)} aoConfirmar={campos => aoMesclar(mesclando.existente.id, campos)} /> :
         <form className="formulario-livro" onSubmit={enviar}>
           {!livro && <section className="busca-catalogo" aria-label="Buscar livro na internet">
             <div className="campo-livro">
@@ -154,6 +212,20 @@ export default function FormularioLivro({ livro, aoSalvar, aoFechar }: Props) {
               <small>Selecione uma sugestão para preencher os dados. Você poderá revisar antes de salvar.</small>
             </div>
             {lendoIsbn && <LeitorIsbn aoLer={receberIsbnLido} aoFechar={() => setLendoIsbn(false)} />}
+            {jaCadastrado && <div className="ja-cadastrado" role="alert">
+              <strong>Este livro parece já estar na sua biblioteca</strong>
+              {jaCadastrado.correspondencias.map(({ livro: existente, motivo }) => (
+                <div className="ja-cadastrado-item" key={existente.id}>
+                  {existente.capa ? <img src={existente.capa} alt="" loading="lazy" /> : <span className="busca-catalogo-sem-capa">📚</span>}
+                  <span><strong>{existente.titulo}</strong><small>{existente.autor} · {motivo}</small></span>
+                  <button type="button" className="botao-primario" onClick={() => { setMesclando({ existente, item: jaCadastrado.item }); setJaCadastrado(null); }}>Atualizar este cadastro</button>
+                </div>
+              ))}
+              <div className="ja-cadastrado-acoes">
+                <button type="button" className="botao-secundario" onClick={cadastrarComoNovo}>Cadastrar como novo (outra edição)</button>
+                <button type="button" className="botao-secundario" onClick={() => setJaCadastrado(null)}>Cancelar</button>
+              </div>
+            </div>}
             {avisoIsbn && <p className="busca-catalogo-estado" role="status">{avisoIsbn}</p>}
             {consultando && <p className="busca-catalogo-estado" role="status"><LoaderCircle size={15} /> Buscando livros...</p>}
             {erroConsulta && <p className="busca-catalogo-estado" role="alert">{erroConsulta} O cadastro manual continua disponível.</p>}
@@ -169,6 +241,7 @@ export default function FormularioLivro({ livro, aoSalvar, aoFechar }: Props) {
           </section>}
           <div className="campo-livro"><label htmlFor="livro-titulo">Título *</label><input id="livro-titulo" required autoFocus={!!livro} maxLength={200} value={dados.titulo} onChange={(e) => atualizar('titulo', e.target.value)} placeholder="Ex.: Matéria Escura" /></div>
           <div className="campo-livro"><label htmlFor="livro-autor">Autor(a) *</label><input id="livro-autor" required maxLength={160} value={dados.autor} onChange={(e) => atualizar('autor', e.target.value)} placeholder="Ex.: Blake Crouch" /></div>
+          <div className="campo-livro"><label htmlFor="livro-editora">Editora</label><input id="livro-editora" maxLength={160} value={dados.editora ?? ''} onChange={(e) => atualizar('editora', e.target.value)} placeholder="Ex.: Companhia das Letras" /></div>
           <div className="formulario-grade">
             <div className="campo-livro"><label htmlFor="livro-isbn">ISBN</label><input id="livro-isbn" maxLength={20} inputMode="numeric" value={dados.isbn ?? ''} onChange={(e) => atualizar('isbn', e.target.value)} placeholder="Ex.: 9788535914849" /></div>
             <div className="campo-livro"><label htmlFor="livro-ano">Ano de publicação</label><input id="livro-ano" type="number" min="1" max="2100" value={dados.anoPublicacao ?? ''} onChange={(e) => atualizar('anoPublicacao', e.target.value === '' ? null : Number(e.target.value))} /></div>
@@ -214,7 +287,7 @@ export default function FormularioLivro({ livro, aoSalvar, aoFechar }: Props) {
           </div>
           {variasLeituras && <p className="observacao-exemplares">Para alterar status, datas, progresso ou nota, utilize “Editar esta leitura” na ficha do livro.</p>}
           <div className="modal-acoes"><button type="button" className="botao-secundario" onClick={aoFechar}>Cancelar</button><button type="submit" className="botao-primario"><Save size={17} /> {livro ? 'Salvar alterações' : 'Salvar livro'}</button></div>
-        </form>
+        </form>}
       </section>
     </div>
   );

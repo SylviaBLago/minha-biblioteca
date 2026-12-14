@@ -1,6 +1,6 @@
 import type { DadosLeitura } from '../components/FormularioLeitura';
 import { supabase } from './supabase';
-import type { DadosLivro, Livro, FormatoLivro, StatusLivro } from '../types/livro';
+import type { CamposBibliograficos, DadosLivro, Livro, FormatoLivro, StatusLivro } from '../types/livro';
 
 export const PREFIXO_CITACAO = 'MB_CITACAO_V1:';
 export function interpretarCitacao(texto: string): { trecho: string; comentario: string } | null {
@@ -90,6 +90,7 @@ export async function listarLivrosSupabase(usuarioId: string): Promise<Livro[]> 
       isbn: String(l.isbn ?? ''),
       anoPublicacao: l.ano_publicacao == null ? null : Number(l.ano_publicacao),
       sinopse: String(l.sinopse ?? ''),
+      editora: String(l.editora ?? ''),
       formato: formatosPorLivro.get(id)?.[0] ?? 'fisico',
       formatos: formatosPorLivro.get(id) ?? [],
       possui: (formatosPorLivro.get(id)?.length ?? 0) > 0,
@@ -121,13 +122,14 @@ export async function listarLivrosSupabase(usuarioId: string): Promise<Livro[]> 
   }).sort((a, b) => b.criadoEm.localeCompare(a.criadoEm));
 }
 
-/** Colunas já existentes em public.livros (isbn, ano_publicacao, sinopse); vazio é gravado como null. */
-function camposBibliograficos(dados: DadosLivro) {
+/** Colunas opcionais de public.livros (isbn, ano_publicacao, sinopse, editora); vazio é gravado como null. */
+function camposBibliograficos(dados: Pick<DadosLivro, 'isbn' | 'anoPublicacao' | 'sinopse' | 'editora'>) {
   const ano = dados.anoPublicacao;
   return {
     isbn: dados.isbn?.trim() || null,
     ano_publicacao: ano != null && Number.isSafeInteger(ano) ? ano : null,
     sinopse: dados.sinopse?.trim() || null,
+    editora: dados.editora?.trim() || null,
   };
 }
 
@@ -238,6 +240,20 @@ export async function editarLivroSupabase(id: string, usuarioId: string, dados: 
     if (error) throw new EdicaoParcialError('retirada de exemplar', error);
   }
 
+}
+
+/**
+ * Atualiza apenas os dados bibliográficos de um livro (mesclagem com o catálogo).
+ * Leituras, avaliações, diário, exemplares e lista de desejos não são alterados.
+ */
+export async function atualizarDadosLivroSupabase(id: string, usuarioId: string, campos: CamposBibliograficos): Promise<void> {
+  const { data, error } = await supabase.from('livros').update({
+    titulo: campos.titulo, autor: campos.autor || null, genero: campos.genero || null,
+    paginas: campos.paginas, capa_url: campos.capa || null,
+    ...camposBibliograficos(campos),
+  }).eq('usuario_id', usuarioId).eq('id', id).select('id');
+  if (error) throw new Error('Não foi possível atualizar o cadastro: ' + error.message);
+  if (!data || data.length !== 1) throw new Error('Livro não encontrado na sua conta. Nenhuma alteração foi feita.');
 }
 
 export async function salvarLeituraSupabase(livroId: string, usuarioId: string, dados: DadosLeitura, leituraId?: string): Promise<void> {

@@ -27,6 +27,7 @@ export interface Livro {
   isbn?: string;
   anoPublicacao?: number | null;
   sinopse?: string;
+  editora?: string;
   formato: FormatoLivro;
   /** Lista dos formatos que a pessoa possui; ausente nos backups antigos. */
   formatos?: FormatoLivro[];
@@ -44,6 +45,9 @@ export interface Livro {
 }
 
 export type DadosLivro = Omit<Livro, 'id' | 'criadoEm'>;
+
+/** Dados bibliográficos do livro, sem leitura, exemplares ou avaliação (usados na mesclagem). */
+export type CamposBibliograficos = Pick<Livro, 'titulo' | 'autor' | 'genero' | 'paginas' | 'capa' | 'isbn' | 'anoPublicacao' | 'sinopse' | 'editora'>;
 
 export const ROTULOS_STATUS: Record<StatusLivro, string> = {
   quero_ler: 'Quero ler',

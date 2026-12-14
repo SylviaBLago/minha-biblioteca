@@ -9,9 +9,9 @@ import EstatisticasLiterarias from './components/EstatisticasLiterarias';
 import AvisoDuplicidade from './components/AvisoDuplicidade';
 import { supabase } from './services/supabase';
 import { carregarLivros, exportarLivros, novoLivro, salvarLivros } from './services/livrosLocais';
-import { cadastrarLivroSupabase, listarLivrosSupabase, CadastroParcialError, editarLivroSupabase, salvarLeituraSupabase, atualizarProgressoSupabase, registrarDiarioSupabase, editarAnotacaoSupabase, excluirAnotacaoSupabase, salvarCitacaoSupabase, interpretarCitacao, PREFIXO_CITACAO, editarCitacaoSupabase, excluirCitacaoSupabase } from './services/livrosSupabase';
+import { cadastrarLivroSupabase, listarLivrosSupabase, CadastroParcialError, editarLivroSupabase, atualizarDadosLivroSupabase, salvarLeituraSupabase, atualizarProgressoSupabase, registrarDiarioSupabase, editarAnotacaoSupabase, excluirAnotacaoSupabase, salvarCitacaoSupabase, interpretarCitacao, PREFIXO_CITACAO, editarCitacaoSupabase, excluirCitacaoSupabase } from './services/livrosSupabase';
 import { buscarDuplicatasSupabase, encontrarDuplicatas } from './services/verificarDuplicatas';
-import type { DadosLivro, Livro, HistoricoLeitura } from './types/livro';
+import type { CamposBibliograficos, DadosLivro, Livro, HistoricoLeitura } from './types/livro';
 import { ROTULOS_STATUS, formatosDoLivro } from './types/livro';
 
 type Pagina = 'inicio' | 'fisicos' | 'ebooks' | 'desejos' | 'diario' | 'estatisticas' | 'descobrir';
@@ -164,6 +164,32 @@ export default function App() {
       setErroArmazenamento(erro instanceof CadastroParcialError
         ? erro.message
         : `Não foi possível concluir o cadastro ou atualizar a estante: ${String(erro instanceof Error ? erro.message : erro)}. Confira a estante antes de repetir.`);
+    } finally {
+      salvandoRef.current = false;
+      setSalvando(false);
+    }
+  }
+
+  /** Mesclagem com o catálogo: atualiza só os dados bibliográficos do livro escolhido. */
+  async function mesclarCadastro(livroId: string, campos: CamposBibliograficos) {
+    if (salvandoRef.current) return;
+    salvandoRef.current = true;
+    setSalvando(true);
+    setErroArmazenamento('');
+    try {
+      if (modoLocal) {
+        const proximos = livros.map(livro => livro.id === livroId ? { ...livro, ...campos } : livro);
+        if (persistirLocal(proximos)) { setModalAberto(false); setEditando(null); }
+        return;
+      }
+      if (!usuarioId) return;
+      await atualizarDadosLivroSupabase(livroId, usuarioId, campos);
+      setLivros(await listarLivrosSupabase(usuarioId));
+      setModalAberto(false);
+      setEditando(null);
+    } catch (erro) {
+      console.error('Erro ao mesclar cadastro:', erro);
+      avisar('Não foi possível salvar a mesclagem. Nenhuma informação foi perdida: ' + String(erro instanceof Error ? erro.message : erro));
     } finally {
       salvandoRef.current = false;
       setSalvando(false);
@@ -548,6 +574,7 @@ export default function App() {
                   <dt>Gênero</dt><dd>{detalhes.genero || 'Não informado'}</dd>
                   <dt>Páginas</dt><dd>{detalhes.paginas ?? 'Não informado'}</dd>
                   <dt>ISBN</dt><dd>{detalhes.isbn || 'Não informado'}</dd>
+                  <dt>Editora</dt><dd>{detalhes.editora || 'Não informada'}</dd>
                   <dt>Ano de publicação</dt><dd>{detalhes.anoPublicacao ?? 'Não informado'}</dd>
                   <dt>Nota pessoal</dt><dd>{detalhes.nota === null ? 'Sem avaliação' : `${detalhes.nota.toLocaleString('pt-BR')} / 10`}</dd>
                   <dt>Favorito</dt><dd>{detalhes.favorito ? 'Sim ♥' : 'Não'}</dd>
@@ -634,7 +661,7 @@ export default function App() {
           <div className="modal-acoes"><button type="button" className="botao-secundario" disabled={salvando} onClick={() => setProgresso(null)}>Cancelar</button><button type="submit" className="botao-primario" disabled={salvando}>{salvando ? 'Salvando...' : 'Salvar progresso'}</button></div>
         </form></section></div>}
       {leituraEmEdicao && <FormularioLeitura titulo={leituraEmEdicao.livro.titulo} paginas={leituraEmEdicao.livro.paginas} leitura={leituraEmEdicao.leitura} salvando={salvando} aoSalvar={salvarLeitura} aoFechar={() => { if (!salvando) setLeituraEmEdicao(null); }}/>}
-      {modalAberto && <FormularioLivro key={editando?.id ?? 'novo'} livro={editando} aoSalvar={salvarCadastro} aoFechar={() => { if (!salvando) { setModalAberto(false); setEditando(null); } }} />}
+      {modalAberto && <FormularioLivro key={editando?.id ?? 'novo'} livro={editando} livros={livros} aoSalvar={salvarCadastro} aoMesclar={mesclarCadastro} aoFechar={() => { if (!salvando) { setModalAberto(false); setEditando(null); } }} />}
     </div>
   );
 }
