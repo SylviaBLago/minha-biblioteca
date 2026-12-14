@@ -83,6 +83,73 @@ async function consultarGoogle(busca: string, porIsbn: boolean, signal?: AbortSi
   });
 }
 
+type RespostaBrasilApi = {
+  isbn?: string; title?: string; subtitle?: string | null; authors?: string[] | null;
+  publisher?: string | null; synopsis?: string | null; year?: number | null;
+  page_count?: number | null; cover_url?: string | null;
+};
+
+/** ISBN registrado no Brasil: prefixo 978-85 ou 978-65 (ou 85/65 no ISBN-10). */
+function eIsbnBrasileiro(isbn: string): boolean {
+  return isbn.length === 13 ? /^978(?:85|65)/.test(isbn) : /^(?:85|65)/.test(isbn);
+}
+
+/**
+ * BrasilAPI: consulta catálogos brasileiros (como o da CBL, que registra os ISBNs do país).
+ * Costuma ter lançamentos nacionais antes dos catálogos internacionais; responde 404
+ * quando não conhece o ISBN. A lista de autores pode incluir tradutores.
+ */
+async function consultarBrasilApi(isbn: string, signal?: AbortSignal): Promise<LivroEncontrado[]> {
+  const resposta = await fetch('https://brasilapi.com.br/api/isbn/v1/' + encodeURIComponent(isbn), { signal });
+  if (resposta.status === 404) return [];
+  if (!resposta.ok) throw new Error('BrasilAPI: HTTP ' + resposta.status);
+  const l = await resposta.json() as RespostaBrasilApi;
+  if (!l.title) return [];
+  // Alguns registros da CBL trazem só o título no lugar da sinopse; esses são descartados.
+  const sinopse = limparSinopse(l.synopsis ?? undefined);
+  const sinopseUtil = sinopse.length >= 40 && palavras(sinopse).join(' ') !== palavras(l.title).join(' ');
+  return [{
+    id: 'brasilapi:' + (l.isbn ?? isbn),
+    titulo: l.subtitle ? l.title + ': ' + l.subtitle : l.title,
+    autor: (l.authors ?? []).join(', '),
+    paginas: typeof l.page_count === 'number' && l.page_count > 0 ? l.page_count : null,
+    // Os assuntos da CBL são classificações amplas ("Outras literaturas"); não servem como gênero.
+    genero: '',
+    capa: (l.cover_url ?? '').replace(/^http:\/\//, 'https://'),
+    isbn: l.isbn ?? isbn,
+    editora: l.publisher ?? '',
+    ano: l.year ? String(l.year) : '',
+    sinopse: sinopseUtil ? sinopse : '',
+    emPortugues: true,
+  }];
+}
+
+/**
+ * Busca de ISBN brasileiro: BrasilAPI e Google em paralelo. Os dados bibliográficos
+ * vêm da BrasilAPI (editora e ano da edição brasileira); capa, páginas e sugestão de
+ * gênero ausentes nela são completados com o resultado do Google para o mesmo ISBN.
+ * Devolve lista vazia quando nenhum dos dois conhece o ISBN.
+ */
+async function consultarIsbnBrasileiro(isbn: string, signal?: AbortSignal): Promise<LivroEncontrado[]> {
+  const [brasil, google] = await Promise.allSettled([consultarBrasilApi(isbn, signal), consultarGoogle(isbn, true, signal)]);
+  if (signal?.aborted) throw new DOMException('Busca cancelada', 'AbortError');
+  if (brasil.status === 'rejected') console.warn('BrasilAPI indisponível:', brasil.reason);
+  if (google.status === 'rejected') console.warn('Busca Google Books indisponível:', google.reason);
+  const doBrasil = brasil.status === 'fulfilled' ? brasil.value[0] : undefined;
+  const doGoogle = google.status === 'fulfilled' ? google.value : [];
+  if (doBrasil) {
+    const g = doGoogle[0];
+    return [{
+      ...doBrasil,
+      capa: doBrasil.capa || g?.capa || '',
+      paginas: doBrasil.paginas ?? g?.paginas ?? null,
+      genero: g?.genero ?? '',
+      sinopse: doBrasil.sinopse || g?.sinopse || '',
+    }];
+  }
+  return doGoogle;
+}
+
 async function consultarOpenLibrary(busca: string, porIsbn: boolean, signal?: AbortSignal): Promise<LivroEncontrado[]> {
   const url = new URL('https://openlibrary.org/search.json');
   url.searchParams.set(porIsbn ? 'isbn' : 'q', busca);
@@ -144,13 +211,20 @@ export async function buscarLivrosInternet(termo: string, signal?: AbortSignal):
   const porIsbn = tipo === 'isbn';
   const consulta = porIsbn ? busca.replace(/[\s-]/g, '').toUpperCase() : busca;
 
-  // Falhas de rede, bloqueios de origem ou limites do Google não impedem a busca alternativa.
-  try {
-    const resultados = await consultarGoogle(consulta, porIsbn, signal);
+  // ISBN brasileiro: BrasilAPI (catálogo nacional) com Google em paralelo; se nenhum
+  // dos dois conhecer o número, segue para a Open Library.
+  if (porIsbn && eIsbnBrasileiro(consulta)) {
+    const resultados = await consultarIsbnBrasileiro(consulta, signal);
     if (resultados.length > 0) return ordenarResultados(resultados, consulta, porIsbn);
-  } catch (erro) {
-    if (signal?.aborted) throw erro;
-    console.warn('Busca Google Books indisponível; tentando Open Library:', erro);
+  } else {
+    // Falhas de rede, bloqueios de origem ou limites do Google não impedem a busca alternativa.
+    try {
+      const resultados = await consultarGoogle(consulta, porIsbn, signal);
+      if (resultados.length > 0) return ordenarResultados(resultados, consulta, porIsbn);
+    } catch (erro) {
+      if (signal?.aborted) throw erro;
+      console.warn('Busca Google Books indisponível; tentando Open Library:', erro);
+    }
   }
   try {
     return ordenarResultados(await consultarOpenLibrary(consulta, porIsbn, signal), consulta, porIsbn);

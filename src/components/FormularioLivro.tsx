@@ -84,6 +84,11 @@ export default function FormularioLivro({ livro, aoSalvar, aoFechar }: Props) {
         if (!controle.signal.aborted) {
           setResultados(encontrados);
           setMostrarResultados(true);
+          // ISBN que nenhum catálogo conhece: o número vai para o formulário, para não se perder.
+          if (encontrados.length === 0 && classificarBusca(termo) === 'isbn') {
+            const isbn = termo.replace(/[\s-]/g, '').toUpperCase();
+            setDados(atual => (atual.isbn ? atual : { ...atual, isbn }));
+          }
         }
       } catch (erro) {
         if (!controle.signal.aborted) setErroConsulta(erro instanceof Error ? erro.message : 'Erro ao buscar livros.');
@@ -153,7 +158,9 @@ export default function FormularioLivro({ livro, aoSalvar, aoFechar }: Props) {
             {consultando && <p className="busca-catalogo-estado" role="status"><LoaderCircle size={15} /> Buscando livros...</p>}
             {erroConsulta && <p className="busca-catalogo-estado" role="alert">{erroConsulta} O cadastro manual continua disponível.</p>}
             {mostrarResultados && !consultando && !erroConsulta && <div className="busca-catalogo-resultados" aria-label="Sugestões de livros">
-              {resultados.length === 0 ? <p className="busca-catalogo-estado">Nenhum resultado encontrado. Preencha os dados manualmente.</p>
+              {resultados.length === 0 ? <p className="busca-catalogo-estado">{classificarBusca(termoCatalogo) === 'isbn'
+                  ? 'Nenhum catálogo conhece este ISBN. O número já foi colocado no campo ISBN: busque pelo título ou preencha os dados manualmente.'
+                  : 'Nenhum resultado encontrado. Preencha os dados manualmente.'}</p>
                 : resultados.slice(0, 5).map(item => <button key={item.id} type="button" className="busca-catalogo-item" onClick={() => selecionarResultado(item)}>
                     {item.capa ? <img src={item.capa} alt="" loading="lazy" /> : <span className="busca-catalogo-sem-capa">📚</span>}
                     <span><strong>{item.titulo}</strong><small>{item.autor || 'Autor não informado'}{item.editora ? ' · ' + item.editora : ''}{item.ano ? ' · ' + item.ano.slice(0,4) : ''}{item.isbn ? ' · ISBN ' + item.isbn : ''}</small></span>
