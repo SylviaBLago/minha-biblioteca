@@ -200,6 +200,11 @@ export default function App() {
     return () => { ativo = false; pararEscuta(); document.removeEventListener('visibilitychange', aoVoltarParaPagina); };
   }, [usuarioId, modoLocal]);
 
+  // Janela fechada: limpa o ISBN que ela usava. Se não foi salvo, ele continua no painel da fila.
+  // Precisa vir ANTES do efeito seguinte: quando a janela fecha após salvar, os dois rodam juntos,
+  // e a limpeza não pode apagar o ISBN do próximo livro que o efeito seguinte acabou de abrir.
+  useEffect(() => { if (!modalAberto) { setIsbnInicial(undefined); isbnEmCadastroRef.current = null; } }, [modalAberto]);
+
   // Abre sozinho o próximo livro enviado por outro aparelho, quando nada estiver aberto na tela.
   useEffect(() => {
     if (modalAberto || scannerAberto || detalhes || progresso || aviso.length > 0 || avisoDialogo || salvando) return;
@@ -211,8 +216,6 @@ export default function App() {
   }, [filaIsbns, modalAberto, scannerAberto, detalhes, progresso, aviso, avisoDialogo, salvando]);
 
   // O ISBN do scanner vale só para a janela que ele abriu.
-  // Janela fechada sem salvar: o ISBN continua no painel da fila, para cadastrar ou descartar depois.
-  useEffect(() => { if (!modalAberto) { setIsbnInicial(undefined); isbnEmCadastroRef.current = null; } }, [modalAberto]);
 
   /** Retira um ISBN da fila (na tela e no banco). Falhas só são registradas: a fila é recarregada depois. */
   function retirarDaFila(item: IsbnEscaneado) {
