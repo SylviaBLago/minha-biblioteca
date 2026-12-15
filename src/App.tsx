@@ -237,6 +237,13 @@ export default function App() {
     if (item) retirarDaFila(item);
   }
 
+  /** Livro do scanner que já estava cadastrado sem nada a atualizar: fecha a janela e retira o ISBN da fila. */
+  function dispensarIsbnEmCadastro() {
+    concluirIsbnEmCadastro();
+    setModalAberto(false);
+    setEditando(null);
+  }
+
   /** Mesclagem com o catálogo: atualiza só os dados bibliográficos do livro escolhido. */
   async function mesclarCadastro(livroId: string, campos: CamposBibliograficos) {
     if (salvandoRef.current) return;
@@ -738,7 +745,7 @@ export default function App() {
         </form></section></div>}
       {leituraEmEdicao && <FormularioLeitura titulo={leituraEmEdicao.livro.titulo} paginas={leituraEmEdicao.livro.paginas} leitura={leituraEmEdicao.leitura} salvando={salvando} aoSalvar={salvarLeitura} aoFechar={() => { if (!salvando) setLeituraEmEdicao(null); }}/>}
       {scannerAberto && <ScannerRemoto aoFechar={() => setScannerAberto(false)} />}
-      {modalAberto && <FormularioLivro key={editando?.id ?? 'novo-' + (isbnInicial ?? '')} livro={editando} livros={livros} isbnInicial={editando ? undefined : isbnInicial} aoSalvar={salvarCadastro} aoMesclar={mesclarCadastro} aoFechar={() => { if (!salvando) { setModalAberto(false); setEditando(null); } }} />}
+      {modalAberto && <FormularioLivro key={editando?.id ?? 'novo-' + (isbnInicial ?? '')} livro={editando} livros={livros} isbnInicial={editando ? undefined : isbnInicial} aoDispensarIsbn={dispensarIsbnEmCadastro} aoSalvar={salvarCadastro} aoMesclar={mesclarCadastro} aoFechar={() => { if (!salvando) { setModalAberto(false); setEditando(null); } }} />}
     </div>
   );
 }

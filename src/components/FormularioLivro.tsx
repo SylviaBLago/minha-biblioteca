@@ -17,6 +17,8 @@ interface Props {
   aoFechar: () => void;
   /** ISBN recebido do scanner remoto: a busca começa sozinha com ele. */
   isbnInicial?: string;
+  /** Livro do scanner que já está cadastrado e não precisa de mudança: fecha e retira o ISBN da fila. */
+  aoDispensarIsbn?: () => void;
 }
 
 type Correspondencia = { livro: Livro; motivo: string };
@@ -70,7 +72,7 @@ function dadosIniciais(livro?: Livro | null): DadosLivro {
   };
 }
 
-export default function FormularioLivro({ livro, livros = [], aoSalvar, aoMesclar, aoFechar, isbnInicial }: Props) {
+export default function FormularioLivro({ livro, livros = [], aoSalvar, aoMesclar, aoFechar, isbnInicial, aoDispensarIsbn }: Props) {
   const [dados, setDados] = useState<DadosLivro>(() => dadosIniciais(livro));
   const [paginaTexto, setPaginaTexto] = useState(() => String(dadosIniciais(livro).paginaAtual ?? 0));
   const [termoCatalogo, setTermoCatalogo] = useState(isbnInicial ?? '');
@@ -217,7 +219,8 @@ export default function FormularioLivro({ livro, livros = [], aoSalvar, aoMescla
           <button type="button" className="botao-icone" onClick={aoFechar} aria-label="Fechar cadastro"><X size={21} /></button>
         </header>
         {mesclando && aoMesclar ? <MesclarLivro existente={mesclando.existente} catalogo={mesclando.item}
-            aoVoltar={() => setMesclando(null)} aoConfirmar={campos => aoMesclar(mesclando.existente.id, campos)} /> :
+            aoVoltar={() => setMesclando(null)} aoConfirmar={campos => aoMesclar(mesclando.existente.id, campos)}
+            aoConcluirSemAlteracoes={isbnInicial ? aoDispensarIsbn : aoFechar} /> :
         <form className="formulario-livro" onSubmit={enviar}>
           {!livro && <section className="busca-catalogo" aria-label="Buscar livro na internet">
             <div className="campo-livro">
@@ -238,6 +241,7 @@ export default function FormularioLivro({ livro, livros = [], aoSalvar, aoMescla
                 </div>
               ))}
               <div className="ja-cadastrado-acoes">
+                {isbnInicial && aoDispensarIsbn && <button type="button" className="botao-secundario" onClick={aoDispensarIsbn}>Já está cadastrado, nada a fazer</button>}
                 <button type="button" className="botao-secundario" onClick={cadastrarComoNovo}>Cadastrar como novo (outra edição)</button>
                 <button type="button" className="botao-secundario" onClick={() => setJaCadastrado(null)}>Cancelar</button>
               </div>
