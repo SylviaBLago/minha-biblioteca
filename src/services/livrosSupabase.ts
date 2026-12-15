@@ -357,6 +357,18 @@ export async function editarAnotacaoSupabase(usuarioId: string, leituraId: strin
 }
 
 /** Remove somente a entrada escolhida do diário, nunca a leitura ou seu progresso atual. */
+/**
+ * Exclui um livro da conta. As chaves estrangeiras do banco (ON DELETE CASCADE) apagam junto
+ * exemplares, leituras, avaliações, diário e lista de desejos desse livro.
+ * Confirma que exatamente um livro, desta conta, foi apagado.
+ */
+export async function excluirLivroSupabase(usuarioId: string, livroId: string): Promise<void> {
+  const { data, error } = await supabase.from('livros').delete()
+    .eq('usuario_id', usuarioId).eq('id', livroId).select('id');
+  if (error) throw new Error('Não foi possível excluir o livro: ' + error.message);
+  if (!data || data.length !== 1) throw new Error('Livro não encontrado na sua conta. Nada foi excluído.');
+}
+
 export async function excluirAnotacaoSupabase(usuarioId: string, leituraId: string, registroId: string): Promise<void> {
   const { data, error } = await supabase.from('diario_leitura').delete()
     .eq('usuario_id', usuarioId).eq('leitura_id', leituraId).eq('id', registroId)

@@ -12,7 +12,7 @@ import { leitorIsbnDisponivel } from './components/LeitorIsbn';
 import { escutarIsbnsEscaneados, foiEnviadoNesteAparelho, listarIsbnsEscaneados, removerIsbnEscaneado, type IsbnEscaneado } from './services/scannerRemoto';
 import { supabase } from './services/supabase';
 import { carregarLivros, exportarLivros, novoLivro, salvarLivros } from './services/livrosLocais';
-import { cadastrarLivroSupabase, listarLivrosSupabase, CadastroParcialError, editarLivroSupabase, atualizarDadosLivroSupabase, salvarLeituraSupabase, atualizarProgressoSupabase, registrarDiarioSupabase, editarAnotacaoSupabase, excluirAnotacaoSupabase, salvarCitacaoSupabase, interpretarCitacao, PREFIXO_CITACAO, editarCitacaoSupabase, excluirCitacaoSupabase } from './services/livrosSupabase';
+import { cadastrarLivroSupabase, listarLivrosSupabase, CadastroParcialError, editarLivroSupabase, atualizarDadosLivroSupabase, excluirLivroSupabase, salvarLeituraSupabase, atualizarProgressoSupabase, registrarDiarioSupabase, editarAnotacaoSupabase, excluirAnotacaoSupabase, salvarCitacaoSupabase, interpretarCitacao, PREFIXO_CITACAO, editarCitacaoSupabase, excluirCitacaoSupabase } from './services/livrosSupabase';
 import { buscarDuplicatasSupabase, encontrarDuplicatas } from './services/verificarDuplicatas';
 import type { CamposBibliograficos, DadosLivro, Livro, HistoricoLeitura } from './types/livro';
 import { ROTULOS_STATUS, formatosDoLivro } from './types/livro';
@@ -476,10 +476,30 @@ export default function App() {
     finally { salvandoRef.current = false; setSalvando(false); }
   }
 
+  /** Pede confirmação, explicando o que será apagado junto, e exclui o livro. */
   function excluirLivro(livro: Livro) {
-    if (!modoLocal) return;
-    if (!window.confirm(`Excluir “${livro.titulo}” da biblioteca local?`)) return;
-    persistirLocal(livros.filter(item => item.id !== livro.id));
+    const leituras = livro.historico?.length ?? 0;
+    const junto = leituras > 0
+      ? ` Também serão apagadas ${leituras === 1 ? 'a leitura registrada' : `as ${leituras} leituras registradas`}, com avaliações, anotações e citações do diário.`
+      : '';
+    confirmar('Excluir livro?', `“${livro.titulo}” será removido da sua biblioteca.${junto} Não é possível desfazer.`, () => { void confirmarExclusaoLivro(livro); });
+  }
+
+  async function confirmarExclusaoLivro(livro: Livro) {
+    if (modoLocal) { persistirLocal(livros.filter(item => item.id !== livro.id)); return; }
+    if (!usuarioId || salvandoRef.current) return;
+    salvandoRef.current = true;
+    setSalvando(true);
+    try {
+      await excluirLivroSupabase(usuarioId, livro.id);
+      setLivros(await listarLivrosSupabase(usuarioId));
+    } catch (erro) {
+      console.error('Erro ao excluir livro:', erro);
+      avisar('Não foi possível excluir o livro. Nada foi apagado: ' + (erro instanceof Error ? erro.message : String(erro)));
+    } finally {
+      salvandoRef.current = false;
+      setSalvando(false);
+    }
   }
 
   const menu = [
@@ -717,7 +737,7 @@ export default function App() {
                   setLeituraEmEdicao({ livro: detalhes, leitura: null }); setDetalhes(null);
                 }}><Plus size={17}/> Nova leitura</button>
               )}
-              {modoLocal && <button type="button" className="botao-secundario" onClick={() => { const livro = detalhes; setDetalhes(null); excluirLivro(livro); }}><Trash2 size={16} /> Excluir livro local</button>}
+              <button type="button" className="botao-secundario" disabled={salvando} onClick={() => { const livro = detalhes; setDetalhes(null); excluirLivro(livro); }}><Trash2 size={16} /> Excluir livro</button>
               <button type="button" className="botao-secundario" onClick={() => setDetalhes(null)}>Fechar</button>
               <button type="button" className="botao-primario" onClick={() => { setEditando(detalhes); setDetalhes(null); setModalAberto(true); }}><Pencil size={16} /> Editar livro</button>
             </div>
