@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { BookOpen, LibraryBig, Heart, BookMarked, ChartNoAxesColumn, Sparkles, Plus, Search, LogOut, Download, Pencil, Trash2 } from 'lucide-react';
+import { BookOpen, LibraryBig, Heart, BookMarked, ChartNoAxesColumn, Sparkles, Plus, Search, LogOut, Download, Pencil, Trash2, Smartphone } from 'lucide-react';
 import Login from './components/Login';
 import RecuperarSenha from './components/RecuperarSenha';
 import FormularioLivro from './components/FormularioLivro';
 import FormularioLeitura, { type DadosLeitura } from './components/FormularioLeitura';
 import EstatisticasLiterarias from './components/EstatisticasLiterarias';
 import AvisoDuplicidade from './components/AvisoDuplicidade';
+import ScannerRemoto from './components/ScannerRemoto';
+import { leitorIsbnDisponivel } from './components/LeitorIsbn';
+import { escutarIsbnsEscaneados, foiEnviadoNesteAparelho, listarIsbnsEscaneados, removerIsbnEscaneado, type IsbnEscaneado } from './services/scannerRemoto';
 import { supabase } from './services/supabase';
 import { carregarLivros, exportarLivros, novoLivro, salvarLivros } from './services/livrosLocais';
 import { cadastrarLivroSupabase, listarLivrosSupabase, CadastroParcialError, editarLivroSupabase, atualizarDadosLivroSupabase, salvarLeituraSupabase, atualizarProgressoSupabase, registrarDiarioSupabase, editarAnotacaoSupabase, excluirAnotacaoSupabase, salvarCitacaoSupabase, interpretarCitacao, PREFIXO_CITACAO, editarCitacaoSupabase, excluirCitacaoSupabase } from './services/livrosSupabase';
@@ -38,6 +41,11 @@ export default function App() {
   const [diarioPagina, setDiarioPagina] = useState('');
   const [diarioTexto, setDiarioTexto] = useState('');
   const [diarioSpoiler, setDiarioSpoiler] = useState(false);
+  // Scanner remoto: tela de leitura no celular e fila de ISBNs recebidos na conta.
+  const [podeEscanear] = useState(leitorIsbnDisponivel);
+  const [scannerAberto, setScannerAberto] = useState(false);
+  const [filaIsbns, setFilaIsbns] = useState<IsbnEscaneado[]>([]);
+  const [isbnInicial, setIsbnInicial] = useState<string | undefined>();
   const [citacaoTrecho, setCitacaoTrecho] = useState('');
   const [citacaoComentario, setCitacaoComentario] = useState('');
   const [citacaoPagina, setCitacaoPagina] = useState('');
@@ -168,6 +176,45 @@ export default function App() {
       salvandoRef.current = false;
       setSalvando(false);
     }
+  }
+
+  // Fila do scanner remoto: carrega as pendências e escuta novos envios da conta pelo Realtime.
+  useEffect(() => {
+    if (!usuarioId || modoLocal) { setFilaIsbns([]); return; }
+    let ativo = true;
+    const recarregar = () => {
+      listarIsbnsEscaneados(usuarioId)
+        .then(lista => { if (ativo) setFilaIsbns(lista); })
+        .catch(erro => console.warn('Fila do scanner indisponível:', erro));
+    };
+    recarregar();
+    const pararEscuta = escutarIsbnsEscaneados(usuarioId, recarregar);
+    const aoVoltarParaPagina = () => { if (document.visibilityState === 'visible') recarregar(); };
+    document.addEventListener('visibilitychange', aoVoltarParaPagina);
+    return () => { ativo = false; pararEscuta(); document.removeEventListener('visibilitychange', aoVoltarParaPagina); };
+  }, [usuarioId, modoLocal]);
+
+  // Abre sozinho o próximo livro enviado por outro aparelho, quando nada estiver aberto na tela.
+  useEffect(() => {
+    if (modalAberto || scannerAberto || detalhes || progresso || aviso.length > 0 || avisoDialogo || salvando) return;
+    const proximo = filaIsbns.find(item => !foiEnviadoNesteAparelho(item.id));
+    if (proximo) abrirIsbnEscaneado(proximo);
+  }, [filaIsbns, modalAberto, scannerAberto, detalhes, progresso, aviso, avisoDialogo, salvando]);
+
+  // O ISBN do scanner vale só para a janela que ele abriu.
+  useEffect(() => { if (!modalAberto) setIsbnInicial(undefined); }, [modalAberto]);
+
+  /** Retira um ISBN da fila (na tela e no banco). Falhas só são registradas: a fila é recarregada depois. */
+  function retirarDaFila(item: IsbnEscaneado) {
+    setFilaIsbns(fila => fila.filter(x => x.id !== item.id));
+    void removerIsbnEscaneado(item.id).catch(erro => console.warn('Falha ao retirar ISBN da fila:', erro));
+  }
+
+  function abrirIsbnEscaneado(item: IsbnEscaneado) {
+    retirarDaFila(item);
+    setEditando(null);
+    setIsbnInicial(item.isbn);
+    setModalAberto(true);
   }
 
   /** Mesclagem com o catálogo: atualiza só os dados bibliográficos do livro escolhido. */
@@ -449,9 +496,17 @@ export default function App() {
       <main className="conteudo">
         <header className="cabecalho">
           <div><span className="subtitulo">{modoLocal ? 'MINHA BIBLIOTECA · MODO LOCAL' : 'MINHA BIBLIOTECA · SUPABASE'}</span><h2>{titulos[pagina]}</h2></div>
-          <div className="cabecalho-acoes"><button className="botao-secundario" onClick={() => exportarLivros(livros)} title="Exportar cópia de segurança da estante exibida"><Download size={17} /> Exportar backup</button><button className="botao-primario" disabled={carregandoLivros || salvando || !!erroArmazenamento && !modoLocal} onClick={() => { setEditando(null); setModalAberto(true); }}><Plus size={18} /> Adicionar livro</button></div>
+          <div className="cabecalho-acoes">{!modoLocal && podeEscanear && <button className="botao-secundario" onClick={() => setScannerAberto(true)} title="Escanear livros no celular e cadastrar no notebook"><Smartphone size={17} /> Scanner para o notebook</button>}<button className="botao-secundario" onClick={() => exportarLivros(livros)} title="Exportar cópia de segurança da estante exibida"><Download size={17} /> Exportar backup</button><button className="botao-primario" disabled={carregandoLivros || salvando || !!erroArmazenamento && !modoLocal} onClick={() => { setEditando(null); setModalAberto(true); }}><Plus size={18} /> Adicionar livro</button></div>
         </header>
         {erroArmazenamento && <p className="aviso-armazenamento" role="alert">{erroArmazenamento}</p>}
+        {filaIsbns.length > 0 && <section className="fila-scanner" aria-live="polite">
+          <strong><Smartphone size={16} /> {filaIsbns.length === 1 ? '1 livro escaneado no celular' : filaIsbns.length + ' livros escaneados no celular'} aguardando cadastro</strong>
+          <ul>{filaIsbns.map(item => <li key={item.id}>
+            <span>ISBN {item.isbn}</span>
+            <button type="button" className="botao-primario" disabled={modalAberto || salvando} onClick={() => abrirIsbnEscaneado(item)}>Cadastrar</button>
+            <button type="button" className="botao-secundario" onClick={() => retirarDaFila(item)}>Descartar</button>
+          </li>)}</ul>
+        </section>}
         <p className="aviso-local">{modoLocal ? 'Seus livros estão armazenados somente neste navegador. Exporte um backup regularmente.' : 'Estante da sua conta Supabase. Livros antigos do navegador continuam preservados separadamente; nenhuma importação automática foi realizada. Edição remota disponível para livros com um exemplar e uma leitura; exclusão remota permanece desabilitada.'}</p>
         {carregandoLivros && <p role="status">Carregando livros da sua conta...</p>}
         {pagina === 'inicio' && <>
@@ -661,7 +716,8 @@ export default function App() {
           <div className="modal-acoes"><button type="button" className="botao-secundario" disabled={salvando} onClick={() => setProgresso(null)}>Cancelar</button><button type="submit" className="botao-primario" disabled={salvando}>{salvando ? 'Salvando...' : 'Salvar progresso'}</button></div>
         </form></section></div>}
       {leituraEmEdicao && <FormularioLeitura titulo={leituraEmEdicao.livro.titulo} paginas={leituraEmEdicao.livro.paginas} leitura={leituraEmEdicao.leitura} salvando={salvando} aoSalvar={salvarLeitura} aoFechar={() => { if (!salvando) setLeituraEmEdicao(null); }}/>}
-      {modalAberto && <FormularioLivro key={editando?.id ?? 'novo'} livro={editando} livros={livros} aoSalvar={salvarCadastro} aoMesclar={mesclarCadastro} aoFechar={() => { if (!salvando) { setModalAberto(false); setEditando(null); } }} />}
+      {scannerAberto && <ScannerRemoto aoFechar={() => setScannerAberto(false)} />}
+      {modalAberto && <FormularioLivro key={editando?.id ?? 'novo-' + (isbnInicial ?? '')} livro={editando} livros={livros} isbnInicial={isbnInicial} aoSalvar={salvarCadastro} aoMesclar={mesclarCadastro} aoFechar={() => { if (!salvando) { setModalAberto(false); setEditando(null); } }} />}
     </div>
   );
 }

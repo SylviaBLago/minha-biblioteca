@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { X, Save, Search, LoaderCircle, Camera } from 'lucide-react';
 import LeitorIsbn, { leitorIsbnDisponivel } from './LeitorIsbn';
 import MesclarLivro from './MesclarLivro';
@@ -15,6 +15,8 @@ interface Props {
   /** Grava só os dados bibliográficos escolhidos na mesclagem. */
   aoMesclar?: (livroId: string, campos: CamposBibliograficos) => void;
   aoFechar: () => void;
+  /** ISBN recebido do scanner remoto: a busca começa sozinha com ele. */
+  isbnInicial?: string;
 }
 
 type Correspondencia = { livro: Livro; motivo: string };
@@ -68,10 +70,12 @@ function dadosIniciais(livro?: Livro | null): DadosLivro {
   };
 }
 
-export default function FormularioLivro({ livro, livros = [], aoSalvar, aoMesclar, aoFechar }: Props) {
+export default function FormularioLivro({ livro, livros = [], aoSalvar, aoMesclar, aoFechar, isbnInicial }: Props) {
   const [dados, setDados] = useState<DadosLivro>(() => dadosIniciais(livro));
   const [paginaTexto, setPaginaTexto] = useState(() => String(dadosIniciais(livro).paginaAtual ?? 0));
-  const [termoCatalogo, setTermoCatalogo] = useState('');
+  const [termoCatalogo, setTermoCatalogo] = useState(isbnInicial ?? '');
+  // Vindo do scanner remoto: se a busca achar um único livro, ele é selecionado sozinho.
+  const selecionarSozinho = useRef(!!isbnInicial);
   const [resultados, setResultados] = useState<LivroEncontrado[]>([]);
   const [consultando, setConsultando] = useState(false);
   const [erroConsulta, setErroConsulta] = useState('');
@@ -137,6 +141,14 @@ export default function FormularioLivro({ livro, livros = [], aoSalvar, aoMescla
     }, 450);
     return () => { window.clearTimeout(tempo); controle.abort(); };
   }, [termoCatalogo]);
+
+  useEffect(() => {
+    if (!selecionarSozinho.current || consultando) return;
+    if (erroConsulta) { selecionarSozinho.current = false; return; }
+    if (!mostrarResultados) return;
+    selecionarSozinho.current = false;
+    if (resultados.length === 1) selecionarResultado(resultados[0]);
+  }, [resultados, consultando, mostrarResultados, erroConsulta]);
 
   function selecionarResultado(resultado: LivroEncontrado) {
     setMostrarResultados(false);
@@ -207,7 +219,7 @@ export default function FormularioLivro({ livro, livros = [], aoSalvar, aoMescla
             <div className="campo-livro">
               <label htmlFor="busca-catalogo-entrada"><Search size={15} /> Buscar por título ou ISBN</label>
               <input id="busca-catalogo-entrada" type="search" autoComplete="off" autoFocus value={termoCatalogo}
-                onChange={e => setTermoCatalogo(e.target.value)} placeholder="Ex.: Matéria Escura ou 978..." />
+                onChange={e => { selecionarSozinho.current = false; setTermoCatalogo(e.target.value); }} placeholder="Ex.: Matéria Escura ou 978..." />
               {podeEscanear && !lendoIsbn && <button type="button" className="leitor-isbn-abrir" onClick={() => setLendoIsbn(true)}><Camera size={15} /> Escanear código de barras</button>}
               <small>Selecione uma sugestão para preencher os dados. Você poderá revisar antes de salvar.</small>
             </div>

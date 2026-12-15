@@ -966,3 +966,23 @@ button:focus-visible {
   .mesclar-linha { grid-template-columns: 1fr 1fr; }
   .mesclar-rotulo, .mesclar-cabecalho > span:first-child { grid-column: 1 / -1; }
 }
+
+/* Scanner remoto: tela do celular e fila no notebook */
+.scanner-remoto .subtitulo { display: inline-flex; align-items: center; gap: 6px; }
+.scanner-remoto-ajuda { margin: 0 0 6px; font-size: .88rem; line-height: 1.5; color: #6b5a48; }
+.scanner-remoto-lista { margin-top: 14px; display: grid; gap: 8px; }
+.scanner-remoto-lista > strong { font-size: .85rem; color: #354f3d; }
+.scanner-remoto-lista ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 260px; overflow-y: auto; }
+.scanner-envio { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid #ded2c1; border-radius: 10px; background: white; flex-wrap: wrap; }
+.scanner-envio-estado { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: .8rem; background: #efe7da; color: #6b5a48; flex-shrink: 0; }
+.scanner-envio.enviado .scanner-envio-estado { background: #e3ecdf; color: #354f3d; }
+.scanner-envio.erro { border-color: #d8a79a; }
+.scanner-envio.erro .scanner-envio-estado { background: #f6e0da; color: #9a3d2b; }
+.scanner-envio-texto { flex: 1; min-width: 150px; display: grid; gap: 2px; font-size: .88rem; }
+.scanner-envio-texto small { font-size: .76rem; opacity: .75; word-break: break-word; }
+.fila-scanner { margin: 0 0 18px; padding: 14px 16px; border: 1px solid #c9bba6; border-radius: 14px; background: #fffaf4; display: grid; gap: 10px; }
+.fila-scanner > strong { display: flex; align-items: center; gap: 8px; color: #354f3d; font-size: .92rem; }
+.fila-scanner ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.fila-scanner li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.fila-scanner li > span { flex: 1; min-width: 150px; font-size: .9rem; }
+.fila-scanner .botao-primario, .fila-scanner .botao-secundario { padding: 6px 14px; font-size: .82rem; }
