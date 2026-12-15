@@ -909,3 +909,60 @@ button:focus-visible {
 .estatisticas-nota { font-size:11px; color:#898278; margin-top:18px; }
 @media(max-width:1000px) { .estatisticas-resumo { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media(max-width:650px) { .estatisticas-resumo,.estatisticas-secoes { grid-template-columns:1fr; } .estatistica-card { padding:16px; } }
+
+
+/* Busca bibliográfica assistida */
+.busca-catalogo { padding: 14px; border: 1px solid var(--borda, #ded2c1); border-radius: 12px; background: rgba(166, 135, 95, .06); }
+.busca-catalogo .campo-livro label { display: flex; align-items: center; gap: 7px; }
+.busca-catalogo-estado { font-size: .86rem; margin: 8px 0; display: flex; align-items: center; gap: 6px; }
+.busca-catalogo-resultados { max-height: 280px; overflow-y: auto; margin-top: 8px; display: grid; gap: 5px; }
+.busca-catalogo-item { width: 100%; display: flex; gap: 11px; text-align: left; align-items: center; border: 1px solid rgba(130,100,70,.18); border-radius: 9px; background: var(--cor-fundo, #fffaf4); color: inherit; padding: 8px; cursor: pointer; font: inherit; }
+.busca-catalogo-item:hover, .busca-catalogo-item:focus-visible { border-color: #9a795c; background: #f5ede3; }
+.busca-catalogo-item img, .busca-catalogo-sem-capa { width: 43px; height: 60px; object-fit: cover; flex-shrink: 0; border-radius: 4px; }
+.busca-catalogo-sem-capa { display: grid; place-items: center; }
+.busca-catalogo-item span:last-child { min-width: 0; display: grid; gap: 4px; }
+.busca-catalogo-item strong { font-size: .9rem; }
+.busca-catalogo-item small { display: block; line-height: 1.45; font-size: .76rem; opacity: .78; }
+
+/* Campos bibliográficos e sugestão de gênero */
+.campo-livro textarea { width: 100%; padding: 10px 12px; border: 1px solid #d9d1c4; border-radius: 10px; background: white; font: inherit; font-size: 13px; line-height: 1.5; color: #3d342e; resize: vertical; }
+.campo-livro textarea:focus { outline: 2px solid #738a70; outline-offset: 1px; }
+.sugestao-genero { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.sugestao-genero button { border: 1px solid #c9bba6; border-radius: 999px; background: #fffaf4; color: #354f3d; font-size: 11px; font-weight: 600; padding: 2px 10px; }
+.sugestao-genero button:hover { background: #f5ede3; }
+.ficha-sinopse { margin: 14px 0 0; font-size: 13px; line-height: 1.6; color: #5a5048; white-space: pre-wrap; }
+
+/* Leitor de ISBN pela câmera */
+.leitor-isbn-abrir, .leitor-isbn-fechar { display: inline-flex; align-items: center; gap: 7px; margin-top: 8px; border: 1px solid #c9bba6; border-radius: 999px; background: #fffaf4; color: #354f3d; font: inherit; font-size: 13px; font-weight: 600; padding: 7px 14px; cursor: pointer; }
+.leitor-isbn-abrir:hover, .leitor-isbn-fechar:hover { background: #f5ede3; }
+.leitor-isbn { margin-top: 10px; }
+.leitor-isbn-video { position: relative; overflow: hidden; border-radius: 12px; background: #2d2925; aspect-ratio: 4 / 3; max-height: 320px; }
+.leitor-isbn-video video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.leitor-isbn-mira { position: absolute; left: 12%; right: 12%; top: 36%; bottom: 36%; border: 2px solid rgba(255, 250, 244, .9); border-radius: 8px; box-shadow: 0 0 0 999px rgba(0, 0, 0, .28); }
+.leitor-isbn-acoes { display: flex; flex-wrap: wrap; gap: 8px; }
+.leitor-isbn-fechar:disabled { opacity: .6; cursor: wait; }
+.leitor-isbn-dica { margin: 4px 0 0; font-size: .82rem; line-height: 1.45; color: #6b5a48; }
+
+/* Livro já cadastrado e mesclagem com o catálogo */
+.ja-cadastrado { margin-top: 10px; padding: 12px; border: 1px solid #c9bba6; border-radius: 10px; background: #fffaf4; display: grid; gap: 8px; }
+.ja-cadastrado > strong { font-family: 'Playfair Display', serif; font-size: 1rem; color: #354f3d; }
+.ja-cadastrado-item { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ja-cadastrado-item img, .ja-cadastrado-item .busca-catalogo-sem-capa { width: 38px; height: 54px; object-fit: cover; border-radius: 4px; flex-shrink: 0; }
+.ja-cadastrado-item > span { flex: 1; min-width: 140px; display: grid; gap: 2px; }
+.ja-cadastrado-item small { font-size: .78rem; opacity: .78; }
+.ja-cadastrado-acoes { display: flex; flex-wrap: wrap; gap: 8px; }
+.mesclar-livro { display: grid; gap: 12px; }
+.mesclar-livro > p { margin: 0; font-size: .9rem; line-height: 1.5; }
+.mesclar-tabela { display: grid; gap: 6px; }
+.mesclar-linha { display: grid; grid-template-columns: 110px 1fr 1fr; gap: 6px; align-items: stretch; }
+.mesclar-cabecalho { font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #6b5a48; }
+.mesclar-rotulo { font-size: .85rem; font-weight: 600; color: #354f3d; align-self: center; }
+.mesclar-opcao { display: flex; gap: 8px; align-items: flex-start; padding: 8px; border: 1px solid #ded2c1; border-radius: 9px; background: white; font-size: .84rem; line-height: 1.4; cursor: pointer; word-break: break-word; }
+.mesclar-opcao.escolhida { border-color: #738a70; background: #f1f4ee; }
+.mesclar-opcao input { margin-top: 3px; flex-shrink: 0; }
+.mesclar-capa { width: 46px; height: 66px; object-fit: cover; border-radius: 4px; }
+.mesclar-vazio { opacity: .55; }
+@media (max-width: 560px) {
+  .mesclar-linha { grid-template-columns: 1fr 1fr; }
+  .mesclar-rotulo, .mesclar-cabecalho > span:first-child { grid-column: 1 / -1; }
+}
