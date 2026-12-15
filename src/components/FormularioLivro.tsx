@@ -206,7 +206,11 @@ export default function FormularioLivro({ livro, livros = [], aoSalvar, aoMescla
   }
 
   return (
-    <div className="modal-fundo" onMouseDown={(evento) => { if (evento.target === evento.currentTarget) aoFechar(); }}>
+    <div className="modal-fundo" onMouseDown={(evento) => {
+      // Aberta pelo scanner remoto, a janela aparece sem a usuária estar olhando para o notebook:
+      // um clique no fundo (por exemplo, para ativar a janela do navegador) não deve fechá-la.
+      if (evento.target === evento.currentTarget && !isbnInicial) aoFechar();
+    }}>
       <section className="modal-livro" role="dialog" aria-modal="true" aria-labelledby="titulo-modal">
         <header className="modal-cabecalho">
           <div><span className="subtitulo">SUA COLEÇÃO</span><h2 id="titulo-modal">{livro ? 'Editar livro' : 'Adicionar livro'}</h2></div>
@@ -261,7 +265,7 @@ export default function FormularioLivro({ livro, livros = [], aoSalvar, aoMescla
           <div className="formulario-grade">
             <div className="campo-livro"><label htmlFor="livro-genero">Gênero</label><input id="livro-genero" maxLength={100} value={dados.genero} onChange={(e) => atualizar('genero', e.target.value)} placeholder="Ficção científica" />{sugestaoGenero && sugestaoGenero !== dados.genero && <small className="sugestao-genero">Sugestão do catálogo: “{sugestaoGenero}” <button type="button" onClick={() => atualizar('genero', sugestaoGenero)}>Usar</button></small>}</div>
             <div className="campo-livro"><label htmlFor="livro-paginas">Páginas</label><input id="livro-paginas" type="number" min="1" max="100000" value={dados.paginas ?? ''} onChange={(e) => atualizar('paginas', e.target.value === '' ? null : Number(e.target.value))} /></div>
-            <div className="campo-livro"><label>Exemplares que possuo</label>
+            <div className="campo-livro" role="group" aria-labelledby="rotulo-exemplares"><span id="rotulo-exemplares" className="rotulo-grupo">Exemplares que possuo</span>
               <div className="formulario-opcoes formulario-posse">
                 {(['fisico', 'ebook'] as FormatoLivro[]).map(formato => {
                   const marcado = (dados.formatos ?? []).includes(formato);

@@ -46,6 +46,10 @@ export default function App() {
   const [scannerAberto, setScannerAberto] = useState(false);
   const [filaIsbns, setFilaIsbns] = useState<IsbnEscaneado[]>([]);
   const [isbnInicial, setIsbnInicial] = useState<string | undefined>();
+  // ISBN da fila que está sendo cadastrado agora: só sai da fila quando o livro é salvo ou mesclado.
+  const isbnEmCadastroRef = useRef<IsbnEscaneado | null>(null);
+  // ISBNs já abertos sozinhos nesta página: se o cadastro for cancelado, não reabrem em seguida.
+  const abertosAutomaticamenteRef = useRef(new Set<string>());
   const [citacaoTrecho, setCitacaoTrecho] = useState('');
   const [citacaoComentario, setCitacaoComentario] = useState('');
   const [citacaoPagina, setCitacaoPagina] = useState('');
@@ -153,6 +157,7 @@ export default function App() {
         await editarLivroSupabase(editando.id, usuarioId, dados);
         const atualizados = await listarLivrosSupabase(usuarioId);
         setLivros(atualizados);
+        concluirIsbnEmCadastro();
         setModalAberto(false);
         setEditando(null);
         return;
@@ -163,6 +168,7 @@ export default function App() {
       await cadastrarLivroSupabase(dados, usuarioId);
       const atualizados = await listarLivrosSupabase(usuarioId);
       setLivros(atualizados);
+      concluirIsbnEmCadastro();
       setModalAberto(false);
       setEditando(null);
       setAviso([]);
@@ -197,12 +203,16 @@ export default function App() {
   // Abre sozinho o próximo livro enviado por outro aparelho, quando nada estiver aberto na tela.
   useEffect(() => {
     if (modalAberto || scannerAberto || detalhes || progresso || aviso.length > 0 || avisoDialogo || salvando) return;
-    const proximo = filaIsbns.find(item => !foiEnviadoNesteAparelho(item.id));
-    if (proximo) abrirIsbnEscaneado(proximo);
+    const proximo = filaIsbns.find(item => !foiEnviadoNesteAparelho(item.id) && !abertosAutomaticamenteRef.current.has(item.id));
+    if (proximo) {
+      abertosAutomaticamenteRef.current.add(proximo.id);
+      abrirIsbnEscaneado(proximo);
+    }
   }, [filaIsbns, modalAberto, scannerAberto, detalhes, progresso, aviso, avisoDialogo, salvando]);
 
   // O ISBN do scanner vale só para a janela que ele abriu.
-  useEffect(() => { if (!modalAberto) setIsbnInicial(undefined); }, [modalAberto]);
+  // Janela fechada sem salvar: o ISBN continua no painel da fila, para cadastrar ou descartar depois.
+  useEffect(() => { if (!modalAberto) { setIsbnInicial(undefined); isbnEmCadastroRef.current = null; } }, [modalAberto]);
 
   /** Retira um ISBN da fila (na tela e no banco). Falhas só são registradas: a fila é recarregada depois. */
   function retirarDaFila(item: IsbnEscaneado) {
@@ -211,10 +221,17 @@ export default function App() {
   }
 
   function abrirIsbnEscaneado(item: IsbnEscaneado) {
-    retirarDaFila(item);
+    isbnEmCadastroRef.current = item;
     setEditando(null);
     setIsbnInicial(item.isbn);
     setModalAberto(true);
+  }
+
+  /** Livro vindo do scanner salvo ou mesclado: agora sim o ISBN sai da fila. */
+  function concluirIsbnEmCadastro() {
+    const item = isbnEmCadastroRef.current;
+    isbnEmCadastroRef.current = null;
+    if (item) retirarDaFila(item);
   }
 
   /** Mesclagem com o catálogo: atualiza só os dados bibliográficos do livro escolhido. */
@@ -232,6 +249,7 @@ export default function App() {
       if (!usuarioId) return;
       await atualizarDadosLivroSupabase(livroId, usuarioId, campos);
       setLivros(await listarLivrosSupabase(usuarioId));
+      concluirIsbnEmCadastro();
       setModalAberto(false);
       setEditando(null);
     } catch (erro) {
@@ -502,7 +520,7 @@ export default function App() {
         {filaIsbns.length > 0 && <section className="fila-scanner" aria-live="polite">
           <strong><Smartphone size={16} /> {filaIsbns.length === 1 ? '1 livro escaneado no celular' : filaIsbns.length + ' livros escaneados no celular'} aguardando cadastro</strong>
           <ul>{filaIsbns.map(item => <li key={item.id}>
-            <span>ISBN {item.isbn}</span>
+            <span>ISBN {item.isbn}{modalAberto && isbnInicial === item.isbn ? ' · em cadastro agora' : ''}</span>
             <button type="button" className="botao-primario" disabled={modalAberto || salvando} onClick={() => abrirIsbnEscaneado(item)}>Cadastrar</button>
             <button type="button" className="botao-secundario" onClick={() => retirarDaFila(item)}>Descartar</button>
           </li>)}</ul>
@@ -717,7 +735,7 @@ export default function App() {
         </form></section></div>}
       {leituraEmEdicao && <FormularioLeitura titulo={leituraEmEdicao.livro.titulo} paginas={leituraEmEdicao.livro.paginas} leitura={leituraEmEdicao.leitura} salvando={salvando} aoSalvar={salvarLeitura} aoFechar={() => { if (!salvando) setLeituraEmEdicao(null); }}/>}
       {scannerAberto && <ScannerRemoto aoFechar={() => setScannerAberto(false)} />}
-      {modalAberto && <FormularioLivro key={editando?.id ?? 'novo-' + (isbnInicial ?? '')} livro={editando} livros={livros} isbnInicial={isbnInicial} aoSalvar={salvarCadastro} aoMesclar={mesclarCadastro} aoFechar={() => { if (!salvando) { setModalAberto(false); setEditando(null); } }} />}
+      {modalAberto && <FormularioLivro key={editando?.id ?? 'novo-' + (isbnInicial ?? '')} livro={editando} livros={livros} isbnInicial={editando ? undefined : isbnInicial} aoSalvar={salvarCadastro} aoMesclar={mesclarCadastro} aoFechar={() => { if (!salvando) { setModalAberto(false); setEditando(null); } }} />}
     </div>
   );
 }

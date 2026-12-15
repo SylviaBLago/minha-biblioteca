@@ -636,7 +636,7 @@ button:focus-visible {
 .modal-cabecalho h2 { font-family: 'Playfair Display', serif; font-size: 28px; font-weight: 600; color: #354f3d; margin: 7px 0 0; }
 .formulario-livro { display: flex; flex-direction: column; gap: 16px; }
 .campo-livro { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
-.campo-livro label { font-size: 12px; font-weight: 700; color: #354f3d; }
+.campo-livro label, .campo-livro .rotulo-grupo { font-size: 12px; font-weight: 700; color: #354f3d; }
 .campo-livro input, .campo-livro select { width: 100%; min-height: 43px; padding: 10px 12px; border: 1px solid #d9d1c4; border-radius: 10px; background: white; font: inherit; font-size: 13px; color: #3d342e; }
 .campo-livro input:focus, .campo-livro select:focus { outline: 2px solid #738a70; outline-offset: 1px; }
 .campo-livro small { color: #82766b; font-size: 11px; line-height: 1.5; }
