@@ -13,23 +13,59 @@ export interface IsbnEscaneado {
   criadoEm: string;
 }
 
+/** Quantos ids cada lista guarda no navegador; os mais antigos são descartados. */
+const LIMITE_IDS_GUARDADOS = 300;
+
 /**
- * Ids enviados por este aparelho. O próprio celular também recebe o aviso do Realtime;
- * com esta lista, a janela de cadastro só abre sozinha nos outros aparelhos.
- * O id é gerado antes do envio, porque o aviso pode chegar antes da resposta da gravação.
+ * Conjunto de ids guardado no navegador (localStorage), para sobreviver ao recarregamento
+ * da página. Se o navegador não permitir guardar, funciona só enquanto a página estiver aberta.
  */
-const enviadosNesteAparelho = new Set<string>();
+function conjuntoGuardado(chave: string) {
+  let ids: string[] = [];
+  try {
+    const salvo = JSON.parse(localStorage.getItem(chave) ?? '[]');
+    if (Array.isArray(salvo)) ids = salvo.filter((id): id is string => typeof id === 'string');
+  } catch { /* Sem acesso ao armazenamento: segue só em memória. */ }
+  const conjunto = new Set(ids);
+  const guardar = () => {
+    try { localStorage.setItem(chave, JSON.stringify([...conjunto].slice(-LIMITE_IDS_GUARDADOS))); } catch { /* idem */ }
+  };
+  return {
+    tem: (id: string) => conjunto.has(id),
+    incluir: (id: string) => { conjunto.add(id); guardar(); },
+    retirar: (id: string) => { conjunto.delete(id); guardar(); },
+  };
+}
+
+/**
+ * Ids enviados por este aparelho. O próprio celular também recebe o aviso do Realtime
+ * e lê a fila ao recarregar; com esta lista, a janela de cadastro só abre sozinha nos
+ * outros aparelhos. O id é gerado antes do envio, porque o aviso pode chegar antes da
+ * resposta da gravação.
+ */
+const enviadosNesteAparelho = conjuntoGuardado('minha-biblioteca:isbns-enviados');
+
+/** Ids que já abriram sozinhos neste aparelho: se o cadastro for cancelado, ficam só no painel da fila. */
+const abertosNesteAparelho = conjuntoGuardado('minha-biblioteca:isbns-abertos');
 
 export function foiEnviadoNesteAparelho(id: string): boolean {
-  return enviadosNesteAparelho.has(id);
+  return enviadosNesteAparelho.tem(id);
+}
+
+export function jaAbriuNesteAparelho(id: string): boolean {
+  return abertosNesteAparelho.tem(id);
+}
+
+export function marcarAbertoNesteAparelho(id: string): void {
+  abertosNesteAparelho.incluir(id);
 }
 
 export async function enviarIsbnEscaneado(isbn: string): Promise<void> {
   const id = crypto.randomUUID();
-  enviadosNesteAparelho.add(id);
+  enviadosNesteAparelho.incluir(id);
   const { error } = await supabase.from('isbns_escaneados').insert({ id, isbn });
   if (error) {
-    enviadosNesteAparelho.delete(id);
+    enviadosNesteAparelho.retirar(id);
     throw new Error('Não foi possível enviar o ISBN: ' + error.message);
   }
 }

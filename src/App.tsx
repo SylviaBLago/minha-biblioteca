@@ -9,7 +9,7 @@ import EstatisticasLiterarias from './components/EstatisticasLiterarias';
 import AvisoDuplicidade from './components/AvisoDuplicidade';
 import ScannerRemoto from './components/ScannerRemoto';
 import { leitorIsbnDisponivel } from './components/LeitorIsbn';
-import { escutarIsbnsEscaneados, foiEnviadoNesteAparelho, listarIsbnsEscaneados, removerIsbnEscaneado, type IsbnEscaneado } from './services/scannerRemoto';
+import { escutarIsbnsEscaneados, foiEnviadoNesteAparelho, jaAbriuNesteAparelho, listarIsbnsEscaneados, marcarAbertoNesteAparelho, removerIsbnEscaneado, type IsbnEscaneado } from './services/scannerRemoto';
 import { supabase } from './services/supabase';
 import { carregarLivros, exportarLivros, novoLivro, salvarLivros } from './services/livrosLocais';
 import { cadastrarLivroSupabase, listarLivrosSupabase, CadastroParcialError, editarLivroSupabase, atualizarDadosLivroSupabase, excluirLivroSupabase, salvarLeituraSupabase, atualizarProgressoSupabase, registrarDiarioSupabase, editarAnotacaoSupabase, excluirAnotacaoSupabase, salvarCitacaoSupabase, interpretarCitacao, PREFIXO_CITACAO, editarCitacaoSupabase, excluirCitacaoSupabase } from './services/livrosSupabase';
@@ -48,8 +48,6 @@ export default function App() {
   const [isbnInicial, setIsbnInicial] = useState<string | undefined>();
   // ISBN da fila que está sendo cadastrado agora: só sai da fila quando o livro é salvo ou mesclado.
   const isbnEmCadastroRef = useRef<IsbnEscaneado | null>(null);
-  // ISBNs já abertos sozinhos nesta página: se o cadastro for cancelado, não reabrem em seguida.
-  const abertosAutomaticamenteRef = useRef(new Set<string>());
   const [citacaoTrecho, setCitacaoTrecho] = useState('');
   const [citacaoComentario, setCitacaoComentario] = useState('');
   const [citacaoPagina, setCitacaoPagina] = useState('');
@@ -208,9 +206,10 @@ export default function App() {
   // Abre sozinho o próximo livro enviado por outro aparelho, quando nada estiver aberto na tela.
   useEffect(() => {
     if (modalAberto || scannerAberto || detalhes || progresso || aviso.length > 0 || avisoDialogo || salvando) return;
-    const proximo = filaIsbns.find(item => !foiEnviadoNesteAparelho(item.id) && !abertosAutomaticamenteRef.current.has(item.id));
+    // Não abre sozinho o que este aparelho enviou nem o que já abriu aqui antes (inclusive antes de recarregar).
+    const proximo = filaIsbns.find(item => !foiEnviadoNesteAparelho(item.id) && !jaAbriuNesteAparelho(item.id));
     if (proximo) {
-      abertosAutomaticamenteRef.current.add(proximo.id);
+      marcarAbertoNesteAparelho(proximo.id);
       abrirIsbnEscaneado(proximo);
     }
   }, [filaIsbns, modalAberto, scannerAberto, detalhes, progresso, aviso, avisoDialogo, salvando]);
