@@ -34,14 +34,16 @@ async function todasAsLinhas(tabela: string, usuarioId: string): Promise<Linha[]
 
 export async function listarLivrosSupabase(usuarioId: string): Promise<Livro[]> {
   // Promise.all falha se qualquer tabela falhar: não exibe uma estante incompleta como correta.
-  const [livros, exemplares, leituras, avaliacoes, desejos, diario] = await Promise.all([
+  const [livros, exemplares, leituras, avaliacoes, desejos, diario, series] = await Promise.all([
     todasAsLinhas('livros', usuarioId),
     todasAsLinhas('exemplares', usuarioId),
     todasAsLinhas('leituras', usuarioId),
     todasAsLinhas('avaliacoes', usuarioId),
     todasAsLinhas('lista_desejos', usuarioId),
     todasAsLinhas('diario_leitura', usuarioId),
+    todasAsLinhas('series', usuarioId),
   ]);
+  const nomeDaSerie = new Map(series.map(s => [String(s.id), String(s.nome ?? '')]));
   const porCriacao = (a: Linha, b: Linha) => String(b.criado_em ?? '').localeCompare(String(a.criado_em ?? ''));
   const formatosPorLivro = new Map<string, FormatoLivro[]>();
   for (const e of [...exemplares].sort(porCriacao)) {
@@ -91,6 +93,8 @@ export async function listarLivrosSupabase(usuarioId: string): Promise<Livro[]> 
       anoPublicacao: l.ano_publicacao == null ? null : Number(l.ano_publicacao),
       sinopse: String(l.sinopse ?? ''),
       editora: String(l.editora ?? ''),
+      serieNome: l.serie_id == null ? '' : nomeDaSerie.get(String(l.serie_id)) ?? '',
+      volume: l.volume == null ? null : Number(l.volume),
       formato: formatosPorLivro.get(id)?.[0] ?? 'fisico',
       formatos: formatosPorLivro.get(id) ?? [],
       possui: (formatosPorLivro.get(id)?.length ?? 0) > 0,
@@ -140,15 +144,47 @@ export class CadastroParcialError extends Error {
   }
 }
 
+const chaveDeSerie = (nome: string) => nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR').replace(/\s+/g, ' ').trim();
+
+/**
+ * Devolve o id da série com esse nome na conta, criando-a se ainda não existir.
+ * A comparação ignora maiúsculas, acentos e espaços extras, para não duplicar séries.
+ * Nome vazio: o livro fica sem série.
+ */
+async function resolverSerie(usuarioId: string, nome: string | undefined): Promise<string | null> {
+  const limpo = (nome ?? '').replace(/\s+/g, ' ').trim();
+  if (!limpo) return null;
+  const procurar = async () => {
+    const { data, error } = await supabase.from('series').select('id,nome').eq('usuario_id', usuarioId);
+    if (error) throw new Error('Não foi possível consultar as séries: ' + error.message);
+    return (data ?? []).find(s => chaveDeSerie(String(s.nome)) === chaveDeSerie(limpo));
+  };
+  const existente = await procurar();
+  if (existente) return String(existente.id);
+  const { data, error } = await supabase.from('series').insert({ usuario_id: usuarioId, nome: limpo }).select('id').single();
+  if (!error && data) return String(data.id);
+  // Criada ao mesmo tempo em outro aparelho: usa a que já existe.
+  const criadaAgora = await procurar();
+  if (criadaAgora) return String(criadaAgora.id);
+  throw new Error('Não foi possível criar a série: ' + (error?.message ?? 'erro desconhecido'));
+}
+
+/** Volume aceito pelo banco: maior que zero, com uma casa decimal; o resto fica vazio. */
+function volumeValido(volume: number | null | undefined): number | null {
+  return volume != null && Number.isFinite(volume) && volume > 0 ? Math.round(volume * 10) / 10 : null;
+}
+
 export async function cadastrarLivroSupabase(dados: DadosLivro, usuarioId: string): Promise<void> {
   // ID gerado no cliente possibilita identificar cadastros parciais sem apagar dados.
   const livroId = crypto.randomUUID();
+  const serieId = await resolverSerie(usuarioId, dados.serieNome);
   const { error: erroLivro } = await supabase.from('livros').insert({
     id: livroId, usuario_id: usuarioId,
     titulo: dados.titulo, autor: dados.autor || null,
     genero: dados.genero || null, paginas: dados.paginas,
     capa_url: dados.capa || null,
     ...camposBibliograficos(dados),
+    serie_id: serieId, volume: volumeValido(dados.volume),
   });
   if (erroLivro) throw new Error(`Cadastro não realizado: ${erroLivro.message}`);
 
@@ -205,10 +241,12 @@ export async function editarLivroSupabase(id: string, usuarioId: string, dados: 
       .eq('usuario_id', usuarioId).eq('id', registroId);
     if (error) throw new EdicaoParcialError(etapa, error);
   };
+  const serieId = await resolverSerie(usuarioId, dados.serieNome);
   await alterar('livros', id, {
     titulo: dados.titulo, autor: dados.autor || null, genero: dados.genero || null,
     paginas: dados.paginas, capa_url: dados.capa || null,
     ...camposBibliograficos(dados),
+    serie_id: serieId, volume: volumeValido(dados.volume),
   }, 'dados bibliográficos');
   for (const formato of adicionar) {
     const { error } = await supabase.from('exemplares').insert({

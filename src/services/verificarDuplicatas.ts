@@ -1,7 +1,7 @@
 import { supabase } from './supabase';
 import type { DadosLivro, Livro } from '../types/livro';
 
-type Comparavel = Pick<Livro, 'id' | 'titulo' | 'autor'>;
+type Comparavel = Pick<Livro, 'id' | 'titulo' | 'autor'> & { volume?: number | null };
 export type Duplicata = { livro: Comparavel; tipo: 'exata' | 'semelhante' };
 
 function normalizar(valor: string): string {
@@ -26,15 +26,36 @@ function distancia(a: string, b: string, limite: number): number {
   return anterior[b.length];
 }
 
+/**
+ * Número do volume escrito no título: "volume 3", "vol. 3", "v. 3", "livro 2", "parte 2", "tomo 1".
+ * Devolve null quando o título não indica volume.
+ */
+const PADRAO_VOLUME = /\b(?:vol|volume|v|livro|parte|tomo)\s+(\d{1,3})\b/;
+
+export function numeroDoVolume(titulo: string): number | null {
+  const encontrado = normalizar(titulo).match(PADRAO_VOLUME);
+  return encontrado ? Number(encontrado[1]) : null;
+}
+
+/** Título normalizado sem a indicação de volume: "sherlock holmes volume 4" → "sherlock holmes". */
+function tituloSemVolume(titulo: string): string {
+  return normalizar(titulo).replace(PADRAO_VOLUME, ' ').replace(/\s+/g, ' ').trim();
+}
+
 export function encontrarDuplicatas(
-  dados: Pick<DadosLivro, 'titulo' | 'autor'>,
+  dados: Pick<DadosLivro, 'titulo' | 'autor'> & { volume?: number | null },
   existentes: Comparavel[],
 ): Duplicata[] {
   const titulo = normalizar(dados.titulo);
   const autor = normalizar(dados.autor);
   if (!titulo || !autor) return [];
+  const volume = dados.volume ?? numeroDoVolume(dados.titulo);
   const resultado: Duplicata[] = [];
   for (const livro of existentes) {
+    // Volumes diferentes de uma mesma série são livros diferentes, mesmo com títulos quase iguais.
+    const volumeExistente = livro.volume ?? numeroDoVolume(livro.titulo);
+    if (volume != null && volumeExistente != null && volume !== volumeExistente) continue;
+    const mesmaBase = tituloSemVolume(dados.titulo) !== '' && tituloSemVolume(dados.titulo) === tituloSemVolume(livro.titulo);
     const t = normalizar(livro.titulo);
     const a = normalizar(livro.autor);
     if (titulo === t && autor === a) {
@@ -43,7 +64,7 @@ export function encontrarDuplicatas(
       const limite = titulo.length < 8 ? 1 : titulo.length < 18 ? 2 : 3;
       const autorProximo = a === autor ||
         (a.length >= 8 && autor.length >= 8 && distancia(a, autor, 1) <= 1);
-      if (autorProximo && distancia(titulo, t, limite) <= limite) {
+      if (autorProximo && (mesmaBase || distancia(titulo, t, limite) <= limite)) {
         resultado.push({ livro, tipo: 'semelhante' });
       }
     }
@@ -52,18 +73,19 @@ export function encontrarDuplicatas(
 }
 
 export async function buscarDuplicatasSupabase(
-  dados: Pick<DadosLivro, 'titulo' | 'autor'>,
+  dados: Pick<DadosLivro, 'titulo' | 'autor'> & { volume?: number | null },
   usuarioId: string,
 ): Promise<Duplicata[]> {
   const existentes: Comparavel[] = [];
   const tamanho = 500;
   for (let inicio = 0; ; inicio += tamanho) {
     const { data, error } = await supabase.from('livros')
-      .select('id,titulo,autor').eq('usuario_id', usuarioId)
+      .select('id,titulo,autor,volume').eq('usuario_id', usuarioId)
       .order('id', { ascending: true }).range(inicio, inicio + tamanho - 1);
     if (error) throw new Error('Não foi possível verificar duplicatas: ' + error.message);
     const lote = (data ?? []).map(item => ({
       id: String(item.id), titulo: String(item.titulo ?? ''), autor: String(item.autor ?? ''),
+      volume: item.volume == null ? null : Number(item.volume),
     }));
     existentes.push(...lote);
     if (lote.length < tamanho) break;

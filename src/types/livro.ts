@@ -28,6 +28,9 @@ export interface Livro {
   anoPublicacao?: number | null;
   sinopse?: string;
   editora?: string;
+  /** Série à qual o livro pertence (nome) e o número do volume nela. */
+  serieNome?: string;
+  volume?: number | null;
   formato: FormatoLivro;
   /** Lista dos formatos que a pessoa possui; ausente nos backups antigos. */
   formatos?: FormatoLivro[];

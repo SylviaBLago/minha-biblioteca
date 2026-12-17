@@ -3,7 +3,7 @@ import { X, Save, Search, LoaderCircle, Camera } from 'lucide-react';
 import LeitorIsbn, { leitorIsbnDisponivel } from './LeitorIsbn';
 import MesclarLivro from './MesclarLivro';
 import { buscarCapaPorIsbn, buscarLivrosInternet, classificarBusca, type LivroEncontrado } from '../services/buscaLivros';
-import { encontrarDuplicatas } from '../services/verificarDuplicatas';
+import { encontrarDuplicatas, numeroDoVolume } from '../services/verificarDuplicatas';
 import type { CamposBibliograficos, DadosLivro, Livro, FormatoLivro, StatusLivro } from '../types/livro';
 import { ROTULOS_STATUS, formatosDoLivro } from '../types/livro';
 
@@ -59,6 +59,8 @@ function dadosIniciais(livro?: Livro | null, comExemplarFisico = false): DadosLi
     anoPublicacao: livro?.anoPublicacao ?? null,
     sinopse: livro?.sinopse ?? '',
     editora: livro?.editora ?? '',
+    serieNome: livro?.serieNome ?? '',
+    volume: livro?.volume ?? null,
     formato: livro?.formato ?? 'fisico',
     // Livro vindo do leitor de código de barras: quem escaneou tem o exemplar físico em mãos.
     formatos: livro ? formatosDoLivro(livro) : comExemplarFisico ? ['fisico'] : [],
@@ -96,6 +98,8 @@ export default function FormularioLivro({ livro, livros = [], aoSalvar, aoMescla
       : { ...atual, formatos: ['fisico'], possui: true, formato: 'fisico', desejo: false }));
   }, []);
   const variasLeituras = (livro?.historico?.length ?? 0) > 1;
+  // Séries já usadas, sugeridas no campo "Série" para manter o nome sempre igual.
+  const seriesExistentes = [...new Set(livros.map(l => (l.serieNome ?? '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
   // Sugestão escolhida que parece já estar na biblioteca, aguardando a decisão da usuária.
   const [jaCadastrado, setJaCadastrado] = useState<{ item: LivroEncontrado; correspondencias: Correspondencia[] } | null>(null);
   const [mesclando, setMesclando] = useState<{ existente: Livro; item: LivroEncontrado } | null>(null);
@@ -179,6 +183,8 @@ export default function FormularioLivro({ livro, livros = [], aoSalvar, aoMescla
       anoPublicacao: ano ?? atual.anoPublicacao,
       sinopse: resultado.sinopse || atual.sinopse,
       editora: resultado.editora || atual.editora,
+      // Volume escrito no título do catálogo ("volume 3", "vol. 3"), se ainda não informado.
+      volume: atual.volume ?? numeroDoVolume(resultado.titulo),
     }));
     // O gênero dos catálogos vem em inglês ou sem padrão: fica só como sugestão.
     setSugestaoGenero(resultado.genero.trim());
@@ -208,7 +214,7 @@ export default function FormularioLivro({ livro, livros = [], aoSalvar, aoMescla
       window.alert('A data de conclusão não pode ser anterior à data de início.');
       return;
     }
-    aoSalvar({ ...dados, paginaAtual: Number(paginaTexto || 0), desejo: (dados.formatos ?? []).length === 0 && dados.desejo, titulo: dados.titulo.trim(), autor: dados.autor.trim(), genero: dados.genero.trim(), capa: dados.capa.trim(), isbn: (dados.isbn ?? '').trim(), sinopse: (dados.sinopse ?? '').trim(), editora: (dados.editora ?? '').trim() }, novoConfirmado);
+    aoSalvar({ ...dados, paginaAtual: Number(paginaTexto || 0), desejo: (dados.formatos ?? []).length === 0 && dados.desejo, titulo: dados.titulo.trim(), autor: dados.autor.trim(), genero: dados.genero.trim(), capa: dados.capa.trim(), isbn: (dados.isbn ?? '').trim(), sinopse: (dados.sinopse ?? '').trim(), editora: (dados.editora ?? '').trim(), serieNome: (dados.serieNome ?? '').replace(/\s+/g, ' ').trim() }, novoConfirmado);
   }
 
   return (
@@ -265,6 +271,11 @@ export default function FormularioLivro({ livro, livros = [], aoSalvar, aoMescla
           </section>}
           <div className="campo-livro"><label htmlFor="livro-titulo">Título *</label><input id="livro-titulo" required autoFocus={!!livro} maxLength={200} value={dados.titulo} onChange={(e) => atualizar('titulo', e.target.value)} placeholder="Ex.: Matéria Escura" /></div>
           <div className="campo-livro"><label htmlFor="livro-autor">Autor(a) *</label><input id="livro-autor" required maxLength={160} value={dados.autor} onChange={(e) => atualizar('autor', e.target.value)} placeholder="Ex.: Blake Crouch" /></div>
+          <div className="formulario-grade">
+            <div className="campo-livro"><label htmlFor="livro-serie">Série</label><input id="livro-serie" list="series-existentes" maxLength={160} value={dados.serieNome ?? ''} onChange={(e) => atualizar('serieNome', e.target.value)} placeholder="Ex.: Crepúsculo" />
+              <datalist id="series-existentes">{seriesExistentes.map(nome => <option key={nome} value={nome} />)}</datalist></div>
+            <div className="campo-livro"><label htmlFor="livro-volume">Volume</label><input id="livro-volume" type="number" min="0.1" step="0.5" inputMode="decimal" value={dados.volume ?? ''} onChange={(e) => atualizar('volume', e.target.value === '' ? null : Number(e.target.value))} placeholder="Ex.: 2" /></div>
+          </div>
           <div className="campo-livro"><label htmlFor="livro-editora">Editora</label><input id="livro-editora" maxLength={160} value={dados.editora ?? ''} onChange={(e) => atualizar('editora', e.target.value)} placeholder="Ex.: Companhia das Letras" /></div>
           <div className="formulario-grade">
             <div className="campo-livro"><label htmlFor="livro-isbn">ISBN</label><input id="livro-isbn" maxLength={20} inputMode="numeric" value={dados.isbn ?? ''} onChange={(e) => atualizar('isbn', e.target.value)} placeholder="Ex.: 9788535914849" /></div>
