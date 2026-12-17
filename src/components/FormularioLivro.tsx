@@ -48,7 +48,7 @@ function procurarNaBiblioteca(item: LivroEncontrado, livros: Livro[]): Correspon
   return [...encontrados.values()];
 }
 
-function dadosIniciais(livro?: Livro | null): DadosLivro {
+function dadosIniciais(livro?: Livro | null, comExemplarFisico = false): DadosLivro {
   return {
     titulo: livro?.titulo ?? '',
     autor: livro?.autor ?? '',
@@ -60,8 +60,9 @@ function dadosIniciais(livro?: Livro | null): DadosLivro {
     sinopse: livro?.sinopse ?? '',
     editora: livro?.editora ?? '',
     formato: livro?.formato ?? 'fisico',
-    formatos: livro ? formatosDoLivro(livro) : [],
-    possui: livro ? formatosDoLivro(livro).length > 0 : false,
+    // Livro vindo do leitor de código de barras: quem escaneou tem o exemplar físico em mãos.
+    formatos: livro ? formatosDoLivro(livro) : comExemplarFisico ? ['fisico'] : [],
+    possui: livro ? formatosDoLivro(livro).length > 0 : comExemplarFisico,
     status: livro?.status ?? 'quero_ler',
     desejo: livro?.desejo ?? false,
     favorito: livro?.favorito ?? false,
@@ -73,7 +74,7 @@ function dadosIniciais(livro?: Livro | null): DadosLivro {
 }
 
 export default function FormularioLivro({ livro, livros = [], aoSalvar, aoMesclar, aoFechar, isbnInicial, aoDispensarIsbn }: Props) {
-  const [dados, setDados] = useState<DadosLivro>(() => dadosIniciais(livro));
+  const [dados, setDados] = useState<DadosLivro>(() => dadosIniciais(livro, !livro && !!isbnInicial));
   const [paginaTexto, setPaginaTexto] = useState(() => String(dadosIniciais(livro).paginaAtual ?? 0));
   const [termoCatalogo, setTermoCatalogo] = useState(isbnInicial ?? '');
   // Vindo do scanner remoto: se a busca achar um único livro, ele é selecionado sozinho.
@@ -90,6 +91,9 @@ export default function FormularioLivro({ livro, livros = [], aoSalvar, aoMescla
   const receberIsbnLido = useCallback((isbn: string) => {
     setLendoIsbn(false);
     setTermoCatalogo(isbn);
+    // Escaneou o código de barras: marca "Livro físico", a menos que um formato já tenha sido escolhido.
+    setDados(atual => ((atual.formatos ?? []).length > 0 ? atual
+      : { ...atual, formatos: ['fisico'], possui: true, formato: 'fisico', desejo: false }));
   }, []);
   const variasLeituras = (livro?.historico?.length ?? 0) > 1;
   // Sugestão escolhida que parece já estar na biblioteca, aguardando a decisão da usuária.
