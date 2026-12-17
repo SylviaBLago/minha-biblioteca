@@ -372,8 +372,39 @@ button:focus-visible {
     white-space: nowrap;
   }
 
+  /* No celular, a barra lateral vira uma faixa no topo: o botão de sair fica compacto no canto direito. */
+  .barra-lateral {
+    position: relative;
+  }
+
+  .marca {
+    padding-right: 84px;
+  }
+
   .rodape-menu {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    margin: 0;
+    padding: 0;
+  }
+
+  .rodape-menu p,
+  .botao-sair .sair-completo {
     display: none;
+  }
+
+  .rodape-menu .botao-sair .sair-curto {
+    display: inline;
+  }
+
+  .rodape-menu .botao-sair {
+    width: auto;
+    margin: 0;
+    padding: 8px 12px;
+    gap: 6px;
+    font-size: 13px;
+    border: 1px solid rgba(230, 235, 225, .35);
   }
 
   .conteudo {
@@ -554,6 +585,10 @@ button:focus-visible {
   background: transparent;
   color: #e6ebe1;
   text-align: left;
+}
+
+.botao-sair .sair-curto {
+  display: none;
 }
 
 .botao-sair:hover {

@@ -538,7 +538,7 @@ export default function App() {
       <aside className="barra-lateral">
         <div className="marca"><span className="marca-icone">📚</span><div><h1>Minha Biblioteca</h1><p>Um universo de histórias</p></div></div>
         <nav className="menu">{menu.map(item => { const Icone = item.icone; return <button key={item.id} className={`menu-item ${pagina === item.id ? 'ativo' : ''}`} onClick={() => { setPagina(item.id); setBuscando(false); setTermoBusca(''); }}><Icone size={19} /><span>{item.nome}</span></button>; })}</nav>
-        <div className="rodape-menu"><button className="botao-sair" onClick={sair}><LogOut size={18} />{modoLocal ? 'Sair do modo local' : 'Sair da biblioteca'}</button><p>🍂 Um livro de cada vez.</p></div>
+        <div className="rodape-menu"><button className="botao-sair" onClick={sair} aria-label={modoLocal ? 'Sair do modo local' : 'Sair da biblioteca'}><LogOut size={18} /><span className="sair-completo">{modoLocal ? 'Sair do modo local' : 'Sair da biblioteca'}</span><span className="sair-curto">Sair</span></button><p>🍂 Um livro de cada vez.</p></div>
       </aside>
       <main className="conteudo">
         <header className="cabecalho">
