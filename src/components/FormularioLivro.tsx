@@ -274,7 +274,7 @@ export default function FormularioLivro({ livro, livros = [], aoSalvar, aoMescla
           <div className="formulario-grade">
             <div className="campo-livro"><label htmlFor="livro-serie">Série</label><input id="livro-serie" list="series-existentes" maxLength={160} value={dados.serieNome ?? ''} onChange={(e) => atualizar('serieNome', e.target.value)} placeholder="Ex.: Crepúsculo" />
               <datalist id="series-existentes">{seriesExistentes.map(nome => <option key={nome} value={nome} />)}</datalist></div>
-            <div className="campo-livro"><label htmlFor="livro-volume">Volume</label><input id="livro-volume" type="number" min="0.1" step="0.5" inputMode="decimal" value={dados.volume ?? ''} onChange={(e) => atualizar('volume', e.target.value === '' ? null : Number(e.target.value))} placeholder="Ex.: 2" /></div>
+            <div className="campo-livro"><label htmlFor="livro-volume">Volume</label><input id="livro-volume" type="number" min="0.5" step="0.5" inputMode="decimal" value={dados.volume ?? ''} onChange={(e) => atualizar('volume', e.target.value === '' ? null : Number(e.target.value))} placeholder="Ex.: 2" /></div>
           </div>
           <div className="campo-livro"><label htmlFor="livro-editora">Editora</label><input id="livro-editora" maxLength={160} value={dados.editora ?? ''} onChange={(e) => atualizar('editora', e.target.value)} placeholder="Ex.: Companhia das Letras" /></div>
           <div className="formulario-grade">
