@@ -1038,3 +1038,42 @@ button:focus-visible {
 .serie-titulo { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .serie-faltando { margin: 0; padding: 6px 10px; border-radius: 8px; background: #fbf1e4; color: #8a5a2b; font-size: 12px; font-weight: 600; }
 .serie-aviso { margin: 0; font-size: 12px; color: #6b5a48; }
+
+/* Painel inicial */
+.painel-inicial { display: grid; gap: 30px; margin-bottom: 38px; }
+.painel-titulo { margin: 0 0 14px; font-family: 'Playfair Display', serif; font-size: 22px; font-weight: 600; color: #354f3d; }
+.painel-lendo { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 16px; }
+.painel-lendo-cartao { display: flex; gap: 16px; padding: 16px; background: #fffdf8; border: 1px solid #e9dfd0; border-radius: 16px; min-width: 0; }
+.painel-capa-botao { flex: none; padding: 0; border: 0; background: transparent; cursor: pointer; border-radius: 8px; }
+.painel-capa { width: 74px; height: 108px; border-radius: 8px; overflow: hidden; background: #e5e9da; color: #738a70; display: flex; align-items: center; justify-content: center; }
+.painel-capa img { width: 100%; height: 100%; object-fit: cover; }
+.painel-lendo-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.painel-lendo-info h4 { margin: 0; font-size: 15px; color: #3d342e; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.painel-lendo-info p { margin: 0; font-size: 12px; color: #766d63; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.painel-progresso { height: 6px; margin-top: 8px; border-radius: 99px; background: #ece3d5; overflow: hidden; }
+.painel-progresso span { display: block; height: 100%; border-radius: 99px; background: #738a70; }
+.painel-lendo-info small { font-size: 11px; color: #9b8e80; }
+.painel-registrar { align-self: flex-start; margin-top: auto; padding: 7px 12px; font-size: 12px; display: inline-flex; align-items: center; gap: 6px; }
+.painel-vazio { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; padding: 20px 22px; border: 1px dashed #dccfbc; border-radius: 16px; background: #fffdf8; }
+.painel-vazio p, .painel-vazio-texto { margin: 0; font-size: 13px; color: #766d63; }
+.painel-indicadores { margin-bottom: 0; }
+.painel-linha { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 30px; align-items: start; }
+.painel-linha > .painel-bloco:only-child { grid-column: 1 / -1; }
+.painel-recentes { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+.painel-recentes button { width: 100%; padding: 0; border: 0; background: transparent; text-align: left; cursor: pointer; display: flex; flex-direction: column; gap: 5px; font: inherit; }
+.painel-capa-recente { width: 100%; height: auto; aspect-ratio: 2 / 3; }
+.painel-recente-titulo { font-size: 12px; font-weight: 600; color: #3d342e; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.painel-recentes small { font-size: 11px; color: #9b8e80; }
+.painel-series { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.painel-series button { width: 100%; display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border: 1px solid #e9dfd0; border-radius: 14px; background: #fffdf8; color: #354f3d; text-align: left; cursor: pointer; font: inherit; }
+.painel-series button:hover, .painel-recentes button:hover .painel-recente-titulo { color: #354f3d; }
+.painel-series button:hover { background: #f5ede3; }
+.painel-series span { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.painel-series strong { font-size: 13px; }
+.painel-series small { font-size: 12px; color: #766d63; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.painel-capa-botao:focus-visible, .painel-recentes button:focus-visible, .painel-series button:focus-visible { outline: 3px solid #b98b2a; outline-offset: 2px; }
+@media (max-width: 760px) {
+  .painel-linha { grid-template-columns: minmax(0, 1fr); }
+  .painel-recentes { grid-template-columns: repeat(5, minmax(72px, 1fr)); overflow-x: auto; padding-bottom: 4px; }
+  .painel-titulo { font-size: 19px; }
+}

@@ -9,6 +9,7 @@ import EstatisticasLiterarias from './components/EstatisticasLiterarias';
 import AvisoDuplicidade from './components/AvisoDuplicidade';
 import ScannerRemoto from './components/ScannerRemoto';
 import SeriesLiterarias, { formatarVolume } from './components/SeriesLiterarias';
+import PainelInicial from './components/PainelInicial';
 import { leitorIsbnDisponivel } from './components/LeitorIsbn';
 import { escutarIsbnsEscaneados, foiEnviadoNesteAparelho, jaAbriuNesteAparelho, listarIsbnsEscaneados, marcarAbertoNesteAparelho, removerIsbnEscaneado, type IsbnEscaneado } from './services/scannerRemoto';
 import { supabase } from './services/supabase';
@@ -517,6 +518,11 @@ export default function App() {
     desejos: 'Lista de desejos', series: 'Séries', diario: 'Diário de leitura', estatisticas: 'Estatísticas literárias',
     descobrir: 'Descubra sua próxima leitura',
   };
+  // Saudação da página inicial, com o primeiro nome da conta quando houver.
+  const metadados = sessao?.user?.user_metadata as Record<string, unknown> | undefined;
+  const nomeConta = String(metadados?.nome ?? metadados?.full_name ?? metadados?.name ?? '').trim().split(/\s+/)[0];
+  const hora = new Date().getHours();
+  const saudacao = (hora < 12 ? 'Bom dia' : hora < 18 ? 'Boa tarde' : 'Boa noite') + (nomeConta ? `, ${nomeConta}` : '');
   const livrosExibidos = useMemo(() => {
     let selecionados = livros;
     if (pagina === 'fisicos') selecionados = livros.filter(l => formatosDoLivro(l).includes('fisico'));
@@ -552,7 +558,7 @@ export default function App() {
       </aside>
       <main className="conteudo">
         <header className="cabecalho">
-          <div><span className="subtitulo">{modoLocal ? 'MINHA BIBLIOTECA · MODO LOCAL' : 'MINHA BIBLIOTECA · SUPABASE'}</span><h2>{titulos[pagina]}</h2></div>
+          <div><span className="subtitulo">{modoLocal ? 'MINHA BIBLIOTECA · MODO LOCAL' : 'MINHA BIBLIOTECA'}</span><h2>{pagina === 'inicio' ? saudacao : titulos[pagina]}</h2></div>
           <div className="cabecalho-acoes">{!modoLocal && podeEscanear && <button className="botao-secundario" onClick={() => setScannerAberto(true)} title="Escanear livros no celular e cadastrar no notebook"><Smartphone size={17} /> Scanner para o notebook</button>}<button className="botao-secundario" onClick={() => exportarLivros(livros)} title="Exportar cópia de segurança da estante exibida"><Download size={17} /> Exportar backup</button><button className="botao-primario" disabled={carregandoLivros || salvando || !!erroArmazenamento && !modoLocal} onClick={() => { setEditando(null); setModalAberto(true); }}><Plus size={18} /> Adicionar livro</button></div>
         </header>
         {erroArmazenamento && <p className="aviso-armazenamento" role="alert">{erroArmazenamento}</p>}
@@ -564,17 +570,11 @@ export default function App() {
             <button type="button" className="botao-secundario" onClick={() => retirarDaFila(item)}>Descartar</button>
           </li>)}</ul>
         </section>}
-        <p className="aviso-local">{modoLocal ? 'Seus livros estão armazenados somente neste navegador. Exporte um backup regularmente.' : 'Estante da sua conta Supabase. Livros antigos do navegador continuam preservados separadamente; nenhuma importação automática foi realizada. Edição remota disponível para livros com um exemplar e uma leitura; exclusão remota permanece desabilitada.'}</p>
+        {modoLocal && <p className="aviso-local">Seus livros estão armazenados somente neste navegador. Exporte um backup regularmente.</p>}
         {carregandoLivros && <p role="status">Carregando livros da sua conta...</p>}
-        {pagina === 'inicio' && <>
-          <section className="boas-vindas"><span className="etiqueta">🍃 SUA JORNADA LITERÁRIA</span><h3>Todo livro é uma nova descoberta.</h3><p>Organize suas leituras, guarde suas impressões e descubra histórias que combinam com você.</p><button className="botao-secundario" onClick={() => setPagina('fisicos')}>Explorar minha estante →</button></section>
-          <section className="indicadores">
-            <div className="indicador"><span>Livros na biblioteca</span><strong>{livros.filter(l => formatosDoLivro(l).length > 0).length}</strong><small>Sua coleção começa aqui</small></div>
-            <div className="indicador"><span>Livros concluídos</span><strong>{livros.filter(l => l.status === 'concluido' && formatosDoLivro(l).length > 0).length}</strong><small>Histórias vividas</small></div>
-            <div className="indicador"><span>Lendo atualmente</span><strong>{livros.filter(l => l.status === 'lendo' && formatosDoLivro(l).length > 0).length}</strong><small>Em andamento</small></div>
-            <div className="indicador"><span>Lista de desejos</span><strong>{livros.filter(l => l.desejo).length}</strong><small>Próximas descobertas</small></div>
-          </section>
-        </>}
+        {pagina === 'inicio' && !carregandoLivros && <PainelInicial livros={livros}
+          aoRegistrar={(livro, leituraId) => { const leitura = livro.historico?.find(h => h.id === leituraId); setDiarioSelecionado({ livroId: livro.id, leituraId }); setDiarioPagina(String(leitura?.paginaAtual ?? livro.paginaAtual ?? 0)); setPagina('diario'); }}
+          aoAbrir={setDetalhes} aoEscolherLeitura={() => setPagina('descobrir')} />}
         {pagina === 'estatisticas' && <EstatisticasLiterarias livros={livros} />}
         {pagina === 'series' && <SeriesLiterarias livros={livros} aoAbrir={setDetalhes} />}
         {pagina === 'diario' && diarioSelecionado && (() => {
