@@ -114,7 +114,7 @@ export default function EstatisticasLiterarias({ livros }: { livros: Livro[] }) 
       <div className="estatistica-card"><span>Leituras concluídas</span><strong>{resumo.concluidas}</strong><small>{resumo.unicos} {resumo.unicos === 1 ? 'título diferente' : 'títulos diferentes'} · inclui releituras</small></div>
       <div className="estatistica-card"><span>Páginas lidas</span><strong>{paginasTexto(resumo.paginas)}</strong><small>Soma das páginas dos livros concluídos</small></div>
       <div className="estatistica-card"><span>Nota média</span><strong>{resumo.notaMedia}</strong><small>{resumo.avaliadas} {resumo.avaliadas === 1 ? 'avaliação' : 'avaliações'} · escala de 0 a 10</small></div>
-      <div className="estatistica-card"><span>Lendo atualmente</span><strong>{resumo.andamento}</strong><small>Leituras em andamento</small></div>
+      {(!ano || ano === String(new Date().getFullYear())) && <div className="estatistica-card"><span>Lendo atualmente</span><strong>{resumo.andamento}</strong><small>Leituras em andamento</small></div>}
       <div className="estatistica-card"><span>Livros na estante</span><strong>{resumo.livros}</strong><small>Títulos que você possui</small></div>
     </section>
 
