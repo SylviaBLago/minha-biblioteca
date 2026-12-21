@@ -10,6 +10,7 @@ import AvisoDuplicidade from './components/AvisoDuplicidade';
 import ScannerRemoto from './components/ScannerRemoto';
 import SeriesLiterarias, { formatarVolume } from './components/SeriesLiterarias';
 import PainelInicial from './components/PainelInicial';
+import FiltrosEstante, { FILTROS_VAZIOS, aplicarFiltros, quantosFiltros, type Filtros } from './components/FiltrosEstante';
 import { leitorIsbnDisponivel } from './components/LeitorIsbn';
 import { escutarIsbnsEscaneados, foiEnviadoNesteAparelho, jaAbriuNesteAparelho, listarIsbnsEscaneados, marcarAbertoNesteAparelho, removerIsbnEscaneado, type IsbnEscaneado } from './services/scannerRemoto';
 import { supabase } from './services/supabase';
@@ -39,6 +40,9 @@ export default function App() {
   const [detalhes, setDetalhes] = useState<Livro | null>(null);
   const [progresso, setProgresso] = useState<{ livro: Livro; leitura: HistoricoLeitura } | null>(null);
   const [paginaProgresso, setPaginaProgresso] = useState('');
+  const [filtros, setFiltros] = useState<Filtros>(FILTROS_VAZIOS);
+  // Cada página começa sem filtros, para não esconder livros sem aviso.
+  useEffect(() => { setFiltros(FILTROS_VAZIOS); }, [pagina]);
   const [diarioSelecionado, setDiarioSelecionado] = useState<{ livroId: string; leituraId: string } | null>(null);
   const [diarioPagina, setDiarioPagina] = useState('');
   const [diarioTexto, setDiarioTexto] = useState('');
@@ -523,7 +527,7 @@ export default function App() {
   const nomeConta = String(metadados?.nome ?? metadados?.full_name ?? metadados?.name ?? '').trim().split(/\s+/)[0];
   const hora = new Date().getHours();
   const saudacao = (hora < 12 ? 'Bom dia' : hora < 18 ? 'Boa tarde' : 'Boa noite') + (nomeConta ? `, ${nomeConta}` : '');
-  const livrosExibidos = useMemo(() => {
+  const livrosDaPagina = useMemo(() => {
     let selecionados = livros;
     if (pagina === 'fisicos') selecionados = livros.filter(l => formatosDoLivro(l).includes('fisico'));
     if (pagina === 'ebooks') selecionados = livros.filter(l => formatosDoLivro(l).includes('ebook'));
@@ -544,6 +548,8 @@ export default function App() {
     }
     return selecionados;
   }, [livros, pagina, termoBusca]);
+  const livrosExibidos = useMemo(() => aplicarFiltros(livrosDaPagina, filtros), [livrosDaPagina, filtros]);
+  const filtrando = !!termoBusca.trim() || quantosFiltros(filtros) > 0;
 
   if (verificando && !modoLocal) return <div className="tela-carregamento"><p>📚 Abrindo sua biblioteca...</p></div>;
   if (recuperandoSenha && !modoLocal) return <RecuperarSenha aoConcluir={() => { setRecuperandoSenha(false); setSessao(null); }} />;
@@ -633,8 +639,9 @@ export default function App() {
         })()}
         {pagina !== 'estatisticas' && pagina !== 'series' && !(pagina === 'diario' && diarioSelecionado) && <section className="secao-estante">
           <div className="secao-titulo"><div><span className="subtitulo">SUA COLEÇÃO</span><h3>{pagina === 'inicio' ? 'Minha estante' : titulos[pagina]}</h3></div><button className="botao-busca" onClick={() => { setBuscando(!buscando); setTermoBusca(''); }}><Search size={18} /> Buscar</button></div>
+          <FiltrosEstante livros={livrosDaPagina} filtros={filtros} aoMudar={setFiltros} />
           {buscando && <div className="busca-livros"><Search size={18} /><input autoFocus aria-label="Pesquisar livros" placeholder="Buscar por título, autor ou gênero..." value={termoBusca} onChange={e => setTermoBusca(e.target.value)} /></div>}
-          {!carregandoLivros && !erroArmazenamento && livrosExibidos.length === 0 ? <div className="estado-vazio"><div className="estado-vazio-icone">📖</div><h3>{termoBusca ? 'Nenhum livro encontrado' : 'Uma estante esperando histórias...'}</h3><p>{termoBusca ? 'Tente outro título, autor ou gênero.' : 'Ainda não há livros nesta seção. Que tal começar adicionando um livro especial?'}</p><button className="botao-primario" onClick={() => { setEditando(null); setModalAberto(true); }}><Plus size={18} /> Adicionar livro</button></div>
+          {!carregandoLivros && !erroArmazenamento && livrosExibidos.length === 0 ? <div className="estado-vazio"><div className="estado-vazio-icone">📖</div><h3>{filtrando ? 'Nenhum livro encontrado' : 'Uma estante esperando histórias...'}</h3><p>{filtrando ? 'Tente outra busca ou limpe os filtros.' : 'Ainda não há livros nesta seção. Que tal começar adicionando um livro especial?'}</p><button className="botao-primario" onClick={() => { setEditando(null); setModalAberto(true); }}><Plus size={18} /> Adicionar livro</button></div>
           : <div className="grade-livros">{livrosExibidos.map(livro => (
             <article className="cartao-livro cartao-livro-compacto" key={livro.id}>
               <div className="capa-livro capa-livro-compacta">
