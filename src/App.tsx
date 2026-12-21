@@ -528,6 +528,14 @@ export default function App() {
     if (pagina === 'estatisticas') selecionados = livros.filter(l => l.status === 'concluido');
     const busca = termoBusca.trim().toLocaleLowerCase('pt-BR');
     if (busca) selecionados = selecionados.filter(l => `${l.titulo} ${l.autor} ${l.genero} ${l.serieNome ?? ''}`.toLocaleLowerCase('pt-BR').includes(busca));
+    if (pagina === 'diario') {
+      // No diário, as leituras em andamento vêm primeiro; as concluídas, da mais recente para a mais antiga.
+      const prioridade: Record<string, number> = { lendo: 0, pausado: 1, concluido: 2, abandonado: 3 };
+      selecionados = [...selecionados].sort((a, b) =>
+        (prioridade[a.status] ?? 9) - (prioridade[b.status] ?? 9)
+        || (b.dataFim ?? '').localeCompare(a.dataFim ?? '')
+        || a.titulo.localeCompare(b.titulo, 'pt-BR'));
+    }
     return selecionados;
   }, [livros, pagina, termoBusca]);
 
