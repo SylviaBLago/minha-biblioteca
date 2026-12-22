@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
 import { BookOpen, Dices } from 'lucide-react';
 import { formatosDoLivro, type Livro } from '../types/livro';
-import { leiturasConcluidas } from '../services/desafiosCatalogo';
 
 type Tamanho = '' | 'curto' | 'medio' | 'longo';
 const TAMANHOS: Record<Exclude<Tamanho, ''>, [string, (p: number) => boolean]> = {
@@ -39,21 +38,19 @@ export function PoteLeituras({ livros, aoAbrir }: { livros: Livro[]; aoAbrir: (l
   </section>;
 }
 
-/** Quanto da biblioteca física já foi lido, e quanto você avançou no ano. */
-export function LeiaSuaEstante({ livros, ano }: { livros: Livro[]; ano: number }) {
+/** Quanto da biblioteca física já foi lido, em qualquer época: vale toda leitura concluída, com ou sem data. */
+export function LeiaSuaEstante({ livros }: { livros: Livro[] }) {
   const dados = useMemo(() => {
     const fisicos = livros.filter(l => formatosDoLivro(l).includes('fisico'));
-    const lidos = new Set(leiturasConcluidas(livros).map(r => r.livro.id));
-    const doAno = new Set(leiturasConcluidas(livros).filter(r => r.leitura.dataFim!.startsWith(String(ano))).map(r => r.livro.id));
-    const lidosFisicos = fisicos.filter(l => lidos.has(l.id)).length;
-    return { total: fisicos.length, lidos: lidosFisicos, noAno: fisicos.filter(l => doAno.has(l.id)).length };
-  }, [livros, ano]);
+    const concluido = (l: Livro) => l.status === 'concluido' || (l.historico ?? []).some(h => h.status === 'concluido');
+    return { total: fisicos.length, lidos: fisicos.filter(concluido).length };
+  }, [livros]);
   const pct = dados.total ? Math.round(dados.lidos / dados.total * 100) : 0;
   return <section className="extra-cartao" aria-labelledby="titulo-estante">
     <h4 id="titulo-estante">Leia sua estante</h4>
-    <p>Quanto da sua biblioteca física você já leu.</p>
+    <p>Quanto da sua biblioteca física você já leu, em qualquer época. Não muda com o ano escolhido.</p>
     <p className="meta-numeros"><strong>{pct}%</strong> lidos</p>
     <span className="meta-barra" role="progressbar" aria-valuemin={0} aria-valuemax={dados.total} aria-valuenow={dados.lidos} aria-label="Livros físicos lidos"><span style={{ width: `${pct}%` }} /></span>
-    <small>{dados.lidos} de {dados.total} livros físicos já lidos · {dados.noAno} {dados.noAno === 1 ? 'lido' : 'lidos'} em {ano} · faltam {dados.total - dados.lidos}</small>
+    <small>{dados.lidos} de {dados.total} livros físicos já lidos · faltam {dados.total - dados.lidos}</small>
   </section>;
 }

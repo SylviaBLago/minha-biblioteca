@@ -268,7 +268,7 @@ export default function MetasLeitura({ livros, usuarioId, aoAbrir }: Props) {
 
       <section className="extras-grade" aria-label="Para escolher e acompanhar">
         <PoteLeituras livros={livros} aoAbrir={aoAbrir} />
-        <LeiaSuaEstante livros={livros} ano={ano} />
+        <LeiaSuaEstante livros={livros} />
       </section>
     </>}
   </div>;
