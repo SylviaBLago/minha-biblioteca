@@ -1,6 +1,7 @@
 import type { DadosLeitura } from '../components/FormularioLeitura';
 import { supabase } from './supabase';
 import type { CamposBibliograficos, DadosLivro, Livro, FormatoLivro, StatusLivro } from '../types/livro';
+import { ehFormato } from '../types/livro';
 
 export const PREFIXO_CITACAO = 'MB_CITACAO_V1:';
 export function interpretarCitacao(texto: string): { trecho: string; comentario: string } | null {
@@ -49,7 +50,7 @@ export async function listarLivrosSupabase(usuarioId: string): Promise<Livro[]> 
   for (const e of [...exemplares].sort(porCriacao)) {
     const id = String(e.livro_id);
     const formatos = formatosPorLivro.get(id) ?? [];
-    const formato = e.formato === 'ebook' ? 'ebook' : 'fisico';
+    const formato: FormatoLivro = ehFormato(e.formato) ? e.formato : 'fisico';
     if (!formatos.includes(formato)) formatos.push(formato);
     formatosPorLivro.set(id, formatos);
   }
@@ -226,7 +227,7 @@ export async function editarLivroSupabase(id: string, usuarioId: string, dados: 
   ]);
   if (livros.length !== 1) throw new Error('Livro não encontrado na sua conta.');
   const leitura = leituras.length === 1 ? leituras[0] : null;
-  const atuais: FormatoLivro[] = [...new Set(exemplares.map(e => e.formato).filter((f): f is FormatoLivro => f === 'fisico' || f === 'ebook'))];
+  const atuais: FormatoLivro[] = [...new Set(exemplares.map(e => e.formato).filter(ehFormato))];
   const solicitados = [...new Set(dados.formatos ?? (dados.possui === false ? [] : [dados.formato]))];
   if (exemplares.length >= 100)
     throw new Error('Quantidade elevada de exemplares: confira os dados antes de editar.');

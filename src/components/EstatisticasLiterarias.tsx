@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import type { Livro, HistoricoLeitura } from '../types/livro';
 import { formatosDoLivro } from '../types/livro';
 
-type FiltroFormato = '' | 'fisico' | 'ebook' | 'nenhum';
+type FiltroFormato = '' | 'fisico' | 'ebook' | 'audiobook' | 'nenhum';
 
 const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 const FAIXAS_NOTA = [
@@ -97,7 +97,7 @@ export default function EstatisticasLiterarias({ livros }: { livros: Livro[] }) 
 
   const periodo = ano ? 'mês' : 'ano';
   const paginasTexto = (n: number) => n >= 1000 ? numero(n / 1000) + ' mil' : String(n);
-  const recorte = [ano && `lidos em ${ano}`, formato === 'fisico' ? 'livros físicos' : formato === 'ebook' ? 'ebooks' : formato === 'nenhum' ? 'livros sem exemplar' : ''].filter(Boolean).join(' · ');
+  const recorte = [ano && `lidos em ${ano}`, formato === 'fisico' ? 'livros físicos' : formato === 'ebook' ? 'ebooks' : formato === 'audiobook' ? 'audiobooks' : formato === 'nenhum' ? 'livros sem exemplar' : ''].filter(Boolean).join(' · ');
 
   return <div className="estatisticas-painel">
     <div className="estatisticas-intro"><span className="subtitulo">SUA VIDA ENTRE LIVROS</span><h3>Suas histórias em números</h3><p>Um retrato das leituras registradas na sua biblioteca{recorte ? ` — ${recorte}` : ''}.</p></div>
@@ -106,7 +106,7 @@ export default function EstatisticasLiterarias({ livros }: { livros: Livro[] }) 
       <label><span>Ano da leitura</span><select value={ano} onChange={e => setAno(e.target.value)}>
         <option value="">Todos os anos</option>{anosDisponiveis.map(a => <option key={a}>{a}</option>)}</select></label>
       <label><span>Formato</span><select value={formato} onChange={e => setFormato(e.target.value as FiltroFormato)}>
-        <option value="">Todos</option><option value="fisico">Físico</option><option value="ebook">Ebook</option><option value="nenhum">Sem exemplar</option></select></label>
+        <option value="">Todos</option><option value="fisico">Físico</option><option value="ebook">Ebook</option><option value="audiobook">Audiobook</option><option value="nenhum">Sem exemplar</option></select></label>
       {(ano || formato) && <button type="button" className="filtro-limpar" onClick={() => { setAno(''); setFormato(''); }}>Limpar filtros</button>}
     </div>
 

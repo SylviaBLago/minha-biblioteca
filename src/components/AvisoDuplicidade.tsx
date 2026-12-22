@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { BookOpen, Pencil, X } from 'lucide-react';
 import type { Livro } from '../types/livro';
+import { ROTULOS_FORMATO } from '../types/livro';
 import type { Duplicata } from '../services/verificarDuplicatas';
 
 type Props = {
@@ -55,7 +56,7 @@ export default function AvisoDuplicidade({ correspondencias, livros, aoVoltar, a
             {completo ? (
               <>
                 <p>Gênero: {completo.genero || 'Não informado'} · Páginas: {completo.paginas ?? 'Não informadas'}</p>
-                <p>Formato: {completo.formato === 'fisico' ? 'Físico' : 'Ebook'} · Status: {completo.status}</p>
+                <p>Formato: {ROTULOS_FORMATO[completo.formato] ?? completo.formato} · Status: {completo.status}</p>
                 <button type="button" className="botao-primario" onClick={() => aoEditar(completo)}><Pencil size={16} /> Editar este registro</button>
               </>
             ) : (
