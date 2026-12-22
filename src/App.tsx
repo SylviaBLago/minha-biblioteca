@@ -599,7 +599,7 @@ export default function App() {
           aoRegistrar={(livro, leituraId) => { const leitura = livro.historico?.find(h => h.id === leituraId); setDiarioSelecionado({ livroId: livro.id, leituraId }); setDiarioPagina(String(leitura?.paginaAtual ?? livro.paginaAtual ?? 0)); setPagina('diario'); }}
           aoAbrir={setDetalhes} aoEscolherLeitura={() => setPagina('descobrir')} />}
         {pagina === 'estatisticas' && <EstatisticasLiterarias livros={livros} />}
-        {pagina === 'descobrir' && !carregandoLivros && <div className="descobrir-pote"><PoteLeituras livros={livros} aoAbrir={setDetalhes} /></div>}
+        {pagina === 'descobrir' && !carregandoLivros && <div className="descobrir-pote"><PoteLeituras livros={livros} aoAbrir={setDetalhes} usuarioId={modoLocal ? null : usuarioId ?? null} /></div>}
         {pagina === 'metas' && <MetasLeitura livros={livros} usuarioId={modoLocal ? null : usuarioId ?? null} />}
         {pagina === 'series' && <SeriesLiterarias livros={livros} aoAbrir={setDetalhes} />}
         {pagina === 'diario' && diarioSelecionado && (() => {
