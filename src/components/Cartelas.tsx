@@ -21,14 +21,13 @@ function EscolherLivro({ livros: todosOsLivros, ano, aoEscolher, aoCancelar, rot
   const livros = useMemo(() => todosOsLivros.filter(l => !emUso.has(l.id)), [todosOsLivros, emUso]);
   const doAno = useMemo(() => [...new Map(leiturasConcluidas(livros).filter(r => r.leitura.dataFim!.startsWith(String(ano))).map(r => [r.livro.id, r.livro])).values()]
     .sort((a, b) => a.titulo.localeCompare(b.titulo, 'pt-BR')), [livros, ano]);
-  const todos = useMemo(() => [...livros].sort((a, b) => a.titulo.localeCompare(b.titulo, 'pt-BR')), [livros]);
   return <form className="cartela-escolher" onSubmit={e => { e.preventDefault(); if (id) aoEscolher(id); }}>
     <span>{rotulo}</span>
     <select aria-label={rotulo} value={id} onChange={e => setId(e.target.value)} required autoFocus>
-      <option value="">Escolha o livro…</option>
-      {doAno.length > 0 && <optgroup label={`Lidos em ${ano}`}>{doAno.map(l => <option key={l.id} value={l.id}>{l.titulo}</option>)}</optgroup>}
-      <optgroup label="Toda a biblioteca">{todos.map(l => <option key={l.id} value={l.id}>{l.titulo} — {l.autor}</option>)}</optgroup>
+      <option value="">{`Escolha um livro lido em ${ano}…`}</option>
+      {doAno.map(l => <option key={l.id} value={l.id}>{l.titulo} — {l.autor}</option>)}
     </select>
+    {doAno.length === 0 && <small>Nenhum livro disponível: só valem livros concluídos em {ano}, e cada um em uma casa só.</small>}
     <div><button type="submit" className="botao-primario">Usar</button><button type="button" className="botao-secundario" onClick={aoCancelar}>Cancelar</button></div>
   </form>;
 }

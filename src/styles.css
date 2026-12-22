@@ -1220,3 +1220,5 @@ button:focus-visible {
   .alfabeto-grade { grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); }
   .alfabeto-casa { height: 96px; }
 }
+.meta-calculada { font-style: italic; color: #9b8e80 !important; }
+.cartela-escolher small { font-weight: 400; color: #9b8e80; }

@@ -19,8 +19,8 @@ function anoInicial() {
   return hoje.getMonth() === 11 ? hoje.getFullYear() + 1 : hoje.getFullYear();
 }
 
-function CartaoMeta({ tipo, meta, feito, ano, aoSalvar, aoRemover, ocupado }: {
-  tipo: TipoMeta; meta?: Meta; feito: number; ano: number; ocupado: boolean;
+function CartaoMeta({ tipo, meta, feito, ano, aoSalvar, aoRemover, ocupado, calculada }: {
+  tipo: TipoMeta; meta?: Meta; feito: number; ano: number; ocupado: boolean; calculada?: string;
   aoSalvar: (alvo: number) => void; aoRemover: () => void;
 }) {
   const [editando, setEditando] = useState(false);
@@ -62,16 +62,17 @@ function CartaoMeta({ tipo, meta, feito, ano, aoSalvar, aoRemover, ocupado }: {
 
   return <div className={'meta-cartao' + (feito >= meta.alvo ? ' meta-completa' : '')}>
     <div className="meta-cabecalho"><h4>Meta de {rotulo}</h4>
-      <div className="meta-acoes">
+      {!calculada && <div className="meta-acoes">
         <button type="button" className="ficha-acao-suave" onClick={() => { setValor(String(meta.alvo)); setEditando(true); }}>Alterar</button>
         <button type="button" className="ficha-acao-suave" onClick={aoRemover} aria-label={`Remover meta de ${rotulo}`}><Trash2 size={14} /></button>
-      </div></div>
+      </div>}</div>
     <p className="meta-numeros"><strong>{formatar(feito)}</strong> de {formatar(meta.alvo)} {rotulo}</p>
     <div className="meta-barra" role="progressbar" aria-valuemin={0} aria-valuemax={meta.alvo} aria-valuenow={feito} aria-label={`Meta de ${rotulo}`}>
       <span style={{ width: `${pct}%` }} />
       {agora.getFullYear() === ano && <i style={{ left: `${Math.min(100, fracao * 100)}%` }} title={`Esperado hoje: ${formatar(esperado)}`} />}
     </div>
     <small>{pct}% · {ritmo}</small>
+    {calculada && <small className="meta-calculada">{calculada}</small>}
   </div>;
 }
 
@@ -113,7 +114,14 @@ export default function MetasLeitura({ livros, usuarioId }: Props) {
   const avaliados = useMemo(() => desafios.filter(d => d.formato === 'lista').map(d => ({ d, r: avaliarDesafio(d, livros, ano) })), [desafios, livros, ano]);
   const concluidos = avaliados.filter(a => a.r.completo).length;
   const modelosUsados = new Set(desafios.map(d => d.modelo));
-  const livrosOrdenados = useMemo(() => [...livros].sort((a, b) => a.titulo.localeCompare(b.titulo, 'pt-BR')), [livros]);
+  const lidosDoAno = useMemo(() => [...new Map(doAno.map(x => [x.livro.id, x.livro])).values()].sort((a, b) => a.titulo.localeCompare(b.titulo, 'pt-BR')), [doAno]);
+  // Meta de páginas calculada: meta de livros × média de páginas das suas leituras concluídas.
+  const mediaPaginas = useMemo(() => {
+    const paginas = leiturasConcluidas(livros).map(r => r.livro.paginas).filter((p): p is number => !!p && p > 0);
+    return paginas.length ? paginas.reduce((a, b) => a + b, 0) / paginas.length : 300;
+  }, [livros]);
+  const metaLivros = metas.find(m => m.tipo === 'livros');
+  const metaPaginas: Meta | undefined = metaLivros && { id: 'calculada', ano, tipo: 'paginas', alvo: Math.max(100, Math.round(metaLivros.alvo * mediaPaginas / 100) * 100) };
 
   if (!usuarioId) return <div className="estatisticas-vazio">As metas e os desafios ficam guardados na sua conta. Entre com a sua conta para usá-los.</div>;
 
@@ -126,10 +134,14 @@ export default function MetasLeitura({ livros, usuarioId }: Props) {
     {erro && <p className="metas-erro" role="alert">{erro}</p>}
     {carregando ? <p className="estatisticas-vazio">Carregando suas metas…</p> : <>
       <section className="metas-grade" aria-label="Metas do ano">
-        {(['livros', 'paginas'] as TipoMeta[]).map(tipo => <CartaoMeta key={tipo} tipo={tipo} ano={ano} ocupado={ocupado}
-          meta={metas.find(m => m.tipo === tipo)} feito={feitos[tipo]}
-          aoSalvar={alvo => void executar(() => salvarMeta(usuarioId, ano, tipo, alvo))}
-          aoRemover={() => { const m = metas.find(x => x.tipo === tipo); if (m) void executar(() => removerMeta(usuarioId, m.id)); }} />)}
+        <CartaoMeta tipo="livros" ano={ano} ocupado={ocupado} meta={metaLivros} feito={feitos.livros}
+          aoSalvar={alvo => void executar(() => salvarMeta(usuarioId, ano, 'livros', alvo))}
+          aoRemover={() => { if (metaLivros) void executar(() => removerMeta(usuarioId, metaLivros.id)); }} />
+        {metaPaginas
+          ? <CartaoMeta tipo="paginas" ano={ano} ocupado={ocupado} meta={metaPaginas} feito={feitos.paginas}
+            calculada={`Calculada: ${metaLivros!.alvo} livros × média de ${Math.round(mediaPaginas)} páginas das suas leituras.`}
+            aoSalvar={() => undefined} aoRemover={() => undefined} />
+          : <div className="meta-cartao meta-cartao-vazio"><h4>Meta de páginas</h4><p>É calculada sozinha a partir da meta de livros e da média de páginas das suas leituras. Defina a meta de livros para vê-la.</p></div>}
       </section>
 
       <section className="desafios-secao" aria-labelledby="titulo-desafios">
@@ -179,10 +191,10 @@ export default function MetasLeitura({ livros, usuarioId }: Props) {
           {!ehAutomatico(d) && (vinculando === d.id
             ? <form className="desafio-vincular" onSubmit={e => { e.preventDefault(); if (!livroEscolhido) return; void executar(async () => { await vincularLivro(usuarioId, d.id, livroEscolhido); setVinculando(null); setLivroEscolhido(''); }); }}>
               <select aria-label="Livro que cumpre o desafio" value={livroEscolhido} onChange={e => setLivroEscolhido(e.target.value)} required>
-                <option value="">Escolha o livro…</option>
-                {doAno.length > 0 && <optgroup label={`Lidos em ${ano}`}>{[...new Map(doAno.map(x => [x.livro.id, x.livro])).values()].filter(l => !d.vinculos.some(v => v.livroId === l.id)).map(l => <option key={l.id} value={l.id}>{l.titulo}</option>)}</optgroup>}
-                <optgroup label="Toda a biblioteca">{livrosOrdenados.filter(l => !d.vinculos.some(v => v.livroId === l.id)).map(l => <option key={l.id} value={l.id}>{l.titulo} — {l.autor}</option>)}</optgroup>
+                <option value="">{`Escolha um livro lido em ${ano}…`}</option>
+                {lidosDoAno.filter(l => !d.vinculos.some(v => v.livroId === l.id)).map(l => <option key={l.id} value={l.id}>{l.titulo} — {l.autor}</option>)}
               </select>
+              {lidosDoAno.length === 0 && <small className="desafio-contagem">Só valem livros concluídos em {ano}. Quando terminar um, ele aparece aqui.</small>}
               <button type="submit" className="botao-primario" disabled={ocupado}>Vincular</button>
               <button type="button" className="botao-secundario" onClick={() => setVinculando(null)}>Cancelar</button>
             </form>

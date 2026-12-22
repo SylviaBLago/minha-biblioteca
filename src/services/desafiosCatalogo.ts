@@ -94,7 +94,9 @@ export function avaliarDesafio(d: Desafio, livros: Livro[], ano: number): Result
       return resultado(series.map(([, vols]) => [...vols].sort((x, y) => (y.volume ?? 0) - (x.volume ?? 0))[0]), series.length, series.map(([n]) => n).join(', '));
     }
     default: {
-      const vinculados = d.vinculos.map(v => livros.find(l => l.id === v.livroId)).filter((l): l is Livro => !!l);
+      // Só contam livros lidos no ano do desafio.
+      const lidosNoAno = new Set(doAno.map(r => r.livro.id));
+      const vinculados = d.vinculos.filter(v => lidosNoAno.has(v.livroId)).map(v => livros.find(l => l.id === v.livroId)).filter((l): l is Livro => !!l);
       return resultado(vinculados);
     }
   }
@@ -123,8 +125,9 @@ export function montarAlfabeto(d: Desafio, livros: Livro[], ano: number): Casa[]
   const base = d.valor === 'autor' ? 'autor' : 'titulo';
   const casas = new Map<string, Casa>();
   const usados = new Set<string>();
+  const lidosNoAno = new Set(leiturasConcluidas(livros).filter(r => r.leitura.dataFim!.startsWith(String(ano))).map(r => r.livro.id));
   for (const v of d.vinculos) {
-    const livro = livros.find(l => l.id === v.livroId);
+    const livro = lidosNoAno.has(v.livroId) ? livros.find(l => l.id === v.livroId) : undefined;
     if (v.casa && livro) { casas.set(v.casa, { chave: v.casa, livro, manual: true, vinculoId: v.id }); usados.add(livro.id); }
   }
   const doAno = leiturasConcluidas(livros).filter(r => r.leitura.dataFim!.startsWith(String(ano)))
@@ -191,10 +194,11 @@ export interface CasaBingo { indice: number; tema: string; automatico: boolean; 
 
 export function montarBingo(d: Desafio, livros: Livro[], ano: number): { casas: CasaBingo[]; linhas: number[][]; cartelaCheia: boolean } {
   const temas = Array.isArray(d.config.temas) ? (d.config.temas as string[]) : [];
+  const lidosNoAno = new Set(leiturasConcluidas(livros).filter(r => r.leitura.dataFim!.startsWith(String(ano))).map(r => r.livro.id));
   const casas = temas.map((tema, indice): CasaBingo => {
     const livre = indice === CENTRO_BINGO;
     const vinculo = d.vinculos.find(v => v.casa === String(indice));
-    const manual = vinculo ? livros.find(l => l.id === vinculo.livroId) ?? null : null;
+    const manual = vinculo && lidosNoAno.has(vinculo.livroId) ? livros.find(l => l.id === vinculo.livroId) ?? null : null;
     const modelo = TEMAS_BINGO.find(t => t.texto === tema);
     return { indice, tema, automatico: !!modelo?.criterio, livro: manual, manual: !!manual, vinculoId: vinculo?.id, livre };
   });
