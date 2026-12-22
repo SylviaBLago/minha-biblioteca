@@ -143,7 +143,6 @@ export function CartelaMundo({ desafio, livros, ano, ocupado, aoRemover, paisesA
   const [editando, setEditando] = useState<string | null>(null);
   const [valor, setValor] = useState('');
   const [consultando, setConsultando] = useState<string | null>(null);
-  const [paisAberto, setPaisAberto] = useState<string | null>(null);
   const [semPaisAberto, setSemPaisAberto] = useState(false);
   const consultadosRef = useRef(new Set<string>());
 
@@ -187,21 +186,9 @@ export function CartelaMundo({ desafio, livros, ano, ocupado, aoRemover, paisesA
     <CabecalhoCartela titulo={desafio.titulo} ocupado={ocupado} aoRemover={aoRemover}
       resumo={`${paises} de ${desafio.alvo} países · pelo país do autor de cada livro lido em ${ano}`} />
     <div className="meta-barra desafio-barra" role="progressbar" aria-valuemin={0} aria-valuemax={desafio.alvo} aria-valuenow={Math.min(paises, desafio.alvo)} aria-label={desafio.titulo}><span style={{ width: `${Math.min(100, 100 * paises / desafio.alvo)}%` }} /></div>
-    <MapaMundo marcados={porPais.map(([pais, lista]) => ({ pais, livro: lista.map(l => l.titulo).join(', ') }))} aoSelecionar={p => { setPaisAberto(p); setEditando(null); }} />
-    {porPais.length > 0 && <ul className="mundo-paises">{porPais.map(([pais, lista]) => {
-      const aberto = paisAberto === pais;
-      const autoresDoPais = [...new Set(lista.map(autorDe))];
-      return <li key={pais} className={aberto ? 'aberto' : ''}>
-        <button type="button" className="mundo-pais-linha" aria-expanded={aberto} onClick={() => { setPaisAberto(aberto ? null : pais); setEditando(null); }}>
-          <strong>{pais}</strong>
-          <span>{autoresDoPais.map(autor => `${lista.filter(l => autorDe(l) === autor).map(l => l.titulo).join(', ')} (${autor})`).join(' · ')}</span>
-        </button>
-        {aberto && <div className="mundo-pais-detalhe">
-          {autoresDoPais.map(autor => editando === autor ? <div key={autor}>{formularioPais(autor)}</div>
-            : <button key={autor} type="button" className="ficha-acao-suave" onClick={() => corrigir(autor, pais)}>Este país está errado? Corrigir o país de {autor}</button>)}
-        </div>}
-      </li>;
-    })}</ul>}
+    <MapaMundo marcados={porPais.map(([pais, lista]) => ({ pais, livros: lista.map(l => ({ id: l.id, titulo: l.titulo, autor: autorDe(l), capa: l.capa })) }))}
+      aoCorrigir={(autor, pais) => corrigir(autor, pais)} />
+    {editando && !semPais.some(a => a.autor === editando) && <div className="mundo-sem-pais">{formularioPais(editando)}</div>}
     {consultando && <small className="mundo-consultando">Procurando o país de {consultando}…</small>}
     {semPais.length > 0 && <div className="mundo-sem-pais">
       <button type="button" className="ficha-acao-suave" aria-expanded={semPaisAberto} onClick={() => setSemPaisAberto(v => !v)}>

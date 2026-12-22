@@ -1308,3 +1308,15 @@ button:focus-visible {
 .mundo-sem-pais { display: grid; gap: 8px; padding: 10px 13px; border: 1px dashed #dccfbc; border-radius: 12px; background: #fbf5e8; }
 .mundo-sem-pais > .ficha-acao-suave { justify-self: start; color: #8a5a2b; font-weight: 600; }
 .mundo-sem-pais-item { display: grid; gap: 6px; font-size: 13px; color: #4a4038; }
+.mapa-mundo { position: relative; }
+.mapa-cartao { position: absolute; z-index: 5; width: max-content; max-width: min(300px, 80%); padding: 12px 14px; border: 1px solid #d9cdb9; border-radius: 14px; background: #fffdf8; box-shadow: 0 10px 28px rgba(53, 79, 61, .18); display: grid; gap: 8px; pointer-events: none; }
+.mapa-cartao.fixo { pointer-events: auto; }
+.mapa-cartao-topo { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.mapa-cartao-topo strong { font-family: 'Playfair Display', serif; font-size: 16px; color: #354f3d; }
+.mapa-cartao-topo small { font-size: 11px; color: #9b8e80; }
+.mapa-cartao-capas { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.mapa-cartao-capas li { width: 58px; display: grid; gap: 3px; }
+.mapa-cartao-capas img, .mapa-cartao-sem-capa { width: 58px; height: 86px; border-radius: 5px; object-fit: cover; background: #e5e9da; display: flex; align-items: center; justify-content: center; color: #738a70; }
+.mapa-cartao-capas small { font-size: 10px; line-height: 1.2; color: #4a4038; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.mapa-cartao em { font-size: 11px; font-style: normal; color: #9b8e80; }
+.mapa-cartao .ficha-acao-suave { justify-self: start; font-size: 12px; }
