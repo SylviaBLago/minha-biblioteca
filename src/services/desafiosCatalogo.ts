@@ -234,3 +234,25 @@ export function montarBingo(d: Desafio, livros: Livro[], ano: number): { casas: 
   linhas.push([0, 6, 12, 18, 24], [4, 8, 12, 16, 20]);
   return { casas, linhas: linhas.filter(l => l.every(marcada)), cartelaCheia: casas.length === 25 && casas.every((_, i) => marcada(i)) };
 }
+
+/* ---------- Cartelas: cores e volta ao mundo ---------- */
+
+export const CORES_CAPA: { nome: string; cor: string }[] = [
+  { nome: 'Vermelho', cor: '#b94a3f' }, { nome: 'Laranja', cor: '#d98a3a' }, { nome: 'Amarelo', cor: '#e2c14a' },
+  { nome: 'Verde', cor: '#6f9a5d' }, { nome: 'Azul', cor: '#4a72a8' }, { nome: 'Roxo', cor: '#7d5a9e' },
+  { nome: 'Rosa', cor: '#d98aa6' }, { nome: 'Preto', cor: '#2e2a27' }, { nome: 'Branco', cor: '#f6f2ea' }, { nome: 'Marrom', cor: '#7a5638' },
+];
+
+export const PAISES = ['Brasil', 'Portugal', 'Angola', 'Moçambique', 'Cabo Verde', 'Argentina', 'Chile', 'Colômbia', 'México', 'Peru', 'Uruguai', 'Cuba',
+  'Estados Unidos', 'Canadá', 'Reino Unido', 'Irlanda', 'França', 'Espanha', 'Itália', 'Alemanha', 'Áustria', 'Suíça', 'Bélgica', 'Holanda',
+  'Suécia', 'Noruega', 'Dinamarca', 'Finlândia', 'Islândia', 'Polônia', 'Rússia', 'Ucrânia', 'Grécia', 'Turquia', 'República Tcheca', 'Hungria',
+  'Israel', 'Líbano', 'Irã', 'Egito', 'Marrocos', 'Nigéria', 'Gana', 'Quênia', 'África do Sul', 'Etiópia', 'Índia', 'Paquistão', 'China',
+  'Japão', 'Coreia do Sul', 'Vietnã', 'Tailândia', 'Indonésia', 'Filipinas', 'Austrália', 'Nova Zelândia'];
+
+/** Casas vinculadas à mão (cores e países), só com livros lidos no ano. */
+export function casasManuais(d: Desafio, livros: Livro[], ano: number): Casa[] {
+  const lidosNoAno = new Set(leiturasConcluidas(livros).filter(r => r.leitura.dataFim!.startsWith(String(ano))).map(r => r.livro.id));
+  return d.vinculos.filter(v => v.casa && lidosNoAno.has(v.livroId))
+    .map(v => ({ chave: v.casa!, livro: livros.find(l => l.id === v.livroId) ?? null, manual: true, vinculoId: v.id }))
+    .filter(c => c.livro);
+}

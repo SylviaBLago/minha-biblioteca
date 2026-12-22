@@ -6,9 +6,10 @@ import {
   type Desafio, type Meta, type TipoMeta,
 } from '../services/metasSupabase';
 import { CATALOGO, PACOTE_INICIAL, avaliarDesafio, ehAutomatico, leiturasConcluidas, novoDesafioDoModelo, sortearBingo } from '../services/desafiosCatalogo';
-import { CartelaAlfabeto, CartelaBingo } from './Cartelas';
+import { CartelaAlfabeto, CartelaBingo, CartelaCores, CartelaMundo } from './Cartelas';
+import { LeiaSuaEstante, PoteLeituras } from './ExtrasMetas';
 
-interface Props { livros: Livro[]; usuarioId: string | null }
+interface Props { livros: Livro[]; usuarioId: string | null; aoAbrir: (livro: Livro) => void }
 
 const numero = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -76,7 +77,7 @@ function CartaoMeta({ tipo, meta, feito, ano, aoSalvar, aoRemover, ocupado, calc
   </div>;
 }
 
-export default function MetasLeitura({ livros, usuarioId }: Props) {
+export default function MetasLeitura({ livros, usuarioId, aoAbrir }: Props) {
   const [ano, setAno] = useState(anoInicial);
   const [metas, setMetas] = useState<Meta[]>([]);
   const [desafios, setDesafios] = useState<Desafio[]>([]);
@@ -204,7 +205,7 @@ export default function MetasLeitura({ livros, usuarioId }: Props) {
 
       <section className="desafios-secao" aria-labelledby="titulo-cartelas">
         <div className="desafios-cabecalho">
-          <div><h4 id="titulo-cartelas">Cartelas</h4><p>Alfabeto e bingo literário: cada casa recebe um livro.</p></div>
+          <div><h4 id="titulo-cartelas">Cartelas</h4><p>Cada casa recebe um livro lido no ano, e cada livro vale uma casa só.</p></div>
           <div className="cartelas-criar">
             {(['titulo', 'autor'] as const).filter(base => !desafios.some(d => d.formato === 'alfabeto' && d.valor === base)).map(base =>
               <button key={base} type="button" className="botao-secundario" disabled={ocupado} onClick={() => void executar(() => criarDesafios(usuarioId, [{
@@ -212,17 +213,28 @@ export default function MetasLeitura({ livros, usuarioId }: Props) {
                 criterio: 'alfabeto', valor: base, alvo: 26, config: {} }]))}><Plus size={14} /> Alfabeto por {base === 'titulo' ? 'título' : 'autor'}</button>)}
             {!desafios.some(d => d.formato === 'bingo') && <button type="button" className="botao-secundario" disabled={ocupado} onClick={() => void executar(() => criarDesafios(usuarioId, [{
               ano, formato: 'bingo', modelo: 'bingo', titulo: `Bingo literário ${ano}`, criterio: 'bingo', valor: null, alvo: 25, config: { temas: sortearBingo() } }]))}><Plus size={14} /> Bingo literário</button>}
+            {!desafios.some(d => d.formato === 'cores') && <button type="button" className="botao-secundario" disabled={ocupado} onClick={() => void executar(() => criarDesafios(usuarioId, [{
+              ano, formato: 'cores', modelo: 'cores', titulo: 'Arco-íris de capas', criterio: 'cores', valor: null, alvo: 10, config: {} }]))}><Plus size={14} /> Cores</button>}
+            {!desafios.some(d => d.formato === 'mundo') && <button type="button" className="botao-secundario" disabled={ocupado} onClick={() => void executar(() => criarDesafios(usuarioId, [{
+              ano, formato: 'mundo', modelo: 'mundo', titulo: 'Volta ao mundo', criterio: 'mundo', valor: null, alvo: 10, config: {} }]))}><Plus size={14} /> Volta ao mundo</button>}
           </div>
         </div>
-        {desafios.filter(d => d.formato === 'alfabeto' || d.formato === 'bingo').map(d => {
+        {desafios.filter(d => d.formato !== 'lista').map(d => {
           const comum = { desafio: d, livros, ano, ocupado,
             aoPreencher: (casa: string, livroId: string) => void executar(() => preencherCasa(usuarioId, d.id, casa, livroId)),
             aoLimpar: (vinculoId: string) => void executar(() => desvincularLivro(usuarioId, vinculoId)),
             aoRemover: () => void executar(() => removerDesafio(usuarioId, d.id)) };
+          if (d.formato === 'cores') return <CartelaCores key={d.id} {...comum} />;
+          if (d.formato === 'mundo') return <CartelaMundo key={d.id} {...comum} />;
           return d.formato === 'alfabeto'
             ? <CartelaAlfabeto key={d.id} {...comum} />
             : <CartelaBingo key={d.id} {...comum} aoEmbaralhar={() => void executar(() => atualizarConfigDesafio(usuarioId, d.id, { ...d.config, temas: sortearBingo() }))} />;
         })}
+      </section>
+
+      <section className="extras-grade" aria-label="Para escolher e acompanhar">
+        <PoteLeituras livros={livros} aoAbrir={aoAbrir} />
+        <LeiaSuaEstante livros={livros} ano={ano} />
       </section>
     </>}
   </div>;

@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { BookOpen, Shuffle, Trash2, X } from 'lucide-react';
 import type { Livro } from '../types/livro';
 import type { Desafio } from '../services/metasSupabase';
-import { leiturasConcluidas, montarAlfabeto, montarBingo } from '../services/desafiosCatalogo';
+import { CORES_CAPA, PAISES, casasManuais, leiturasConcluidas, montarAlfabeto, montarBingo } from '../services/desafiosCatalogo';
 
 interface Comum {
   desafio: Desafio;
@@ -103,5 +103,63 @@ export function CartelaBingo({ desafio, livros, ano, ocupado, aoPreencher, aoLim
         <EscolherLivro livros={livros} ano={ano} emUso={new Set(casas.filter(x => x.manual && x.indice !== aberta && x.livro).map(x => x.livro!.id))} rotulo="Livro desta casa" aoCancelar={() => setAberta(null)} aoEscolher={id => { aoPreencher(String(aberta), id); setAberta(null); }} />
       </div>;
     })()}
+  </section>;
+}
+
+export function CartelaCores({ desafio, livros, ano, ocupado, aoPreencher, aoLimpar, aoRemover }: Comum) {
+  const [aberta, setAberta] = useState<string | null>(null);
+  const casas = useMemo(() => casasManuais(desafio, livros, ano), [desafio, livros, ano]);
+  const feitas = CORES_CAPA.filter(c => casas.some(x => x.chave === c.nome)).length;
+  return <section className="cartela">
+    <CabecalhoCartela titulo={desafio.titulo} ocupado={ocupado} aoRemover={aoRemover}
+      resumo={feitas === CORES_CAPA.length ? 'Arco-íris completo! 🌈' : `${feitas} de ${CORES_CAPA.length} cores · escolha um livro lido no ano com a capa de cada cor`} />
+    <ol className="cores-grade">{CORES_CAPA.map(({ nome, cor }) => {
+      const casa = casas.find(c => c.chave === nome);
+      return <li key={nome}><button type="button" className={'cor-casa' + (casa ? ' casa-feita' : '')} style={{ ['--cor' as string]: cor }}
+        onClick={() => setAberta(aberta === nome ? null : nome)} aria-expanded={aberta === nome} aria-label={`${nome}: ${casa?.livro ? casa.livro.titulo : 'vazia'}`}>
+        <span className="cor-amostra">{casa?.livro && <Miniatura livro={casa.livro} />}</span>
+        <strong>{nome}</strong>
+        {casa?.livro && <small>{casa.livro.titulo}</small>}
+      </button></li>;
+    })}</ol>
+    {aberta && (() => {
+      const casa = casas.find(c => c.chave === aberta);
+      return <div className="cartela-painel">
+        {casa?.vinculoId && <button type="button" className="botao-secundario" disabled={ocupado} onClick={() => { aoLimpar(casa.vinculoId!); setAberta(null); }}><X size={14} /> Desmarcar</button>}
+        <EscolherLivro livros={livros} ano={ano} emUso={new Set(casas.filter(c => c.chave !== aberta).map(c => c.livro!.id))} rotulo={`Livro de capa ${aberta.toLowerCase()}`}
+          aoCancelar={() => setAberta(null)} aoEscolher={id => { aoPreencher(aberta, id); setAberta(null); }} />
+      </div>;
+    })()}
+  </section>;
+}
+
+export function CartelaMundo({ desafio, livros, ano, ocupado, aoPreencher, aoLimpar, aoRemover }: Comum) {
+  const [pais, setPais] = useState('');
+  const [livroId, setLivroId] = useState('');
+  const [aberto, setAberto] = useState(false);
+  const casas = useMemo(() => casasManuais(desafio, livros, ano).sort((a, b) => a.chave.localeCompare(b.chave, 'pt-BR')), [desafio, livros, ano]);
+  const emUso = new Set(casas.map(c => c.livro!.id));
+  const doAno = useMemo(() => [...new Map(leiturasConcluidas(livros).filter(r => r.leitura.dataFim!.startsWith(String(ano))).map(r => [r.livro.id, r.livro])).values()]
+    .filter(l => !emUso.has(l.id)).sort((a, b) => a.titulo.localeCompare(b.titulo, 'pt-BR')), [livros, ano, casas]);
+  const nomePais = pais.trim().replace(/\s+/g, ' ');
+  const repetido = casas.some(c => c.chave.toLocaleLowerCase('pt-BR') === nomePais.toLocaleLowerCase('pt-BR'));
+  return <section className="cartela">
+    <CabecalhoCartela titulo={desafio.titulo} ocupado={ocupado} aoRemover={aoRemover}
+      resumo={`${casas.length} de ${desafio.alvo} países · um livro por país, de autor ou ambientado nele`}
+      extra={!aberto && <button type="button" className="botao-secundario cartela-embaralhar" onClick={() => setAberto(true)}>+ País</button>} />
+    <div className="meta-barra desafio-barra" role="progressbar" aria-valuemin={0} aria-valuemax={desafio.alvo} aria-valuenow={Math.min(casas.length, desafio.alvo)} aria-label={desafio.titulo}><span style={{ width: `${Math.min(100, 100 * casas.length / desafio.alvo)}%` }} /></div>
+    {casas.length > 0 && <ul className="mundo-lista">{casas.map(c => <li key={c.chave}>
+      <span className="mundo-pais">{c.chave}</span><span className="mundo-livro">{c.livro!.titulo}</span>
+      <button type="button" disabled={ocupado} onClick={() => aoLimpar(c.vinculoId!)} aria-label={`Tirar ${c.chave}`}><X size={13} /></button>
+    </li>)}</ul>}
+    {aberto && <form className="cartela-painel mundo-form" onSubmit={e => { e.preventDefault(); if (!nomePais || repetido || !livroId) return; aoPreencher(nomePais, livroId); setPais(''); setLivroId(''); setAberto(false); }}>
+      <label><span>País</span><input list="paises-lista" maxLength={60} value={pais} onChange={e => setPais(e.target.value)} placeholder="Ex.: Japão" required autoFocus />
+        <datalist id="paises-lista">{PAISES.map(p => <option key={p} value={p} />)}</datalist></label>
+      {repetido && <small className="metas-aviso">Esse país já está na lista.</small>}
+      <label><span>Livro lido em {ano}</span><select value={livroId} onChange={e => setLivroId(e.target.value)} required>
+        <option value="">Escolha o livro…</option>{doAno.map(l => <option key={l.id} value={l.id}>{l.titulo} — {l.autor}</option>)}</select></label>
+      {doAno.length === 0 && <small className="metas-aviso">Nenhum livro disponível: só valem livros concluídos em {ano}, e cada um em um país só.</small>}
+      <div><button type="submit" className="botao-primario" disabled={ocupado || repetido}>Adicionar</button><button type="button" className="botao-secundario" onClick={() => setAberto(false)}>Cancelar</button></div>
+    </form>}
   </section>;
 }
