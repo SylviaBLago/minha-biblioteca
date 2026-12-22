@@ -83,6 +83,7 @@ export default function PainelInicial({ livros, aoRegistrar, aoAbrir, aoEscolher
       lendo,
       recentes: concluidas.slice(0, 5),
       lidosNoAno: doAno.length,
+      lidosNoMes: doAno.filter(({ leitura }) => leitura.dataFim!.slice(5, 7) === String(new Date().getMonth() + 1).padStart(2, '0')).length,
       paginasNoAno: doAno.reduce((soma, { livro }) => soma + (livro.paginas ?? 0), 0),
       notaMedia: notas.length ? notas.reduce((a, b) => a + b, 0) / notas.length : null,
       naEstante: livros.filter(l => formatosDoLivro(l).length > 0).length,
@@ -124,10 +125,20 @@ export default function PainelInicial({ livros, aoRegistrar, aoAbrir, aoEscolher
           <div className="indicador"><span>Nota média</span><strong>{painel.notaMedia === null ? '—' : formatoNumero.format(painel.notaMedia)}</strong><small>das leituras do ano</small></div>
           <div className="indicador"><span>Na estante</span><strong>{painel.naEstante}</strong><small>livros que você possui</small></div>
         </div>
-        {metaLivros !== null && <button type="button" className="painel-meta" onClick={aoVerMetas}>
-          <span>Meta de {ano}: <strong>{painel.lidosNoAno} de {metaLivros} livros</strong></span>
-          <span className="meta-barra" aria-hidden="true"><span style={{ width: `${Math.min(100, 100 * painel.lidosNoAno / metaLivros)}%` }} /></span>
-        </button>}
+        {metaLivros !== null && (() => {
+          // Meta do mês: o que falta para a meta do ano, dividido pelos meses que restam (contando este).
+          const mes = new Date().getMonth();
+          const antesDoMes = painel.lidosNoAno - painel.lidosNoMes;
+          const alvoMes = Math.max(0, Math.ceil((metaLivros - antesDoMes) / (12 - mes)));
+          const nomeMes = new Date().toLocaleDateString('pt-BR', { month: 'long' });
+          return <button type="button" className="painel-meta" onClick={aoVerMetas}>
+            <span className="painel-meta-linha"><span>Meta de {ano}: <strong>{painel.lidosNoAno} de {metaLivros} livros</strong></span>
+              <span className="meta-barra" aria-hidden="true"><span style={{ width: `${Math.min(100, 100 * painel.lidosNoAno / metaLivros)}%` }} /></span></span>
+            <span className="painel-meta-linha"><span><span className="painel-meta-mes">{nomeMes}</span>: <strong>{alvoMes === 0 ? `${painel.lidosNoMes} livros · meta do ano já garantida 🎉` : `${painel.lidosNoMes} de ${alvoMes} ${alvoMes === 1 ? 'livro' : 'livros'}`}</strong>
+              {alvoMes > 0 && painel.lidosNoMes >= alvoMes ? ' ✓' : ''}</span>
+              {alvoMes > 0 && <span className="meta-barra meta-barra-mes" aria-hidden="true"><span style={{ width: `${Math.min(100, 100 * painel.lidosNoMes / alvoMes)}%` }} /></span>}</span>
+          </button>;
+        })()}
       </section>
 
       <div className="painel-linha">
