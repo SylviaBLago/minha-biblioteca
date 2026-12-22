@@ -1,20 +1,26 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { BookOpen, LibraryBig, Heart, BookMarked, ChartNoAxesColumn, Sparkles, Plus, Search, LogOut, Download, Pencil, Trash2 } from 'lucide-react';
+import { BookOpen, LibraryBig, Heart, BookMarked, ChartNoAxesColumn, Sparkles, Plus, Search, LogOut, Download, Pencil, Trash2, Smartphone, Layers } from 'lucide-react';
 import Login from './components/Login';
 import RecuperarSenha from './components/RecuperarSenha';
 import FormularioLivro from './components/FormularioLivro';
 import FormularioLeitura, { type DadosLeitura } from './components/FormularioLeitura';
 import EstatisticasLiterarias from './components/EstatisticasLiterarias';
 import AvisoDuplicidade from './components/AvisoDuplicidade';
+import ScannerRemoto from './components/ScannerRemoto';
+import SeriesLiterarias, { formatarVolume } from './components/SeriesLiterarias';
+import PainelInicial from './components/PainelInicial';
+import FiltrosEstante, { FILTROS_VAZIOS, aplicarFiltros, quantosFiltros, type Filtros } from './components/FiltrosEstante';
+import { leitorIsbnDisponivel } from './components/LeitorIsbn';
+import { escutarIsbnsEscaneados, foiEnviadoNesteAparelho, jaAbriuNesteAparelho, listarIsbnsEscaneados, marcarAbertoNesteAparelho, removerIsbnEscaneado, type IsbnEscaneado } from './services/scannerRemoto';
 import { supabase } from './services/supabase';
 import { carregarLivros, exportarLivros, novoLivro, salvarLivros } from './services/livrosLocais';
-import { cadastrarLivroSupabase, listarLivrosSupabase, CadastroParcialError, editarLivroSupabase, atualizarDadosLivroSupabase, salvarLeituraSupabase, atualizarProgressoSupabase, registrarDiarioSupabase, editarAnotacaoSupabase, excluirAnotacaoSupabase, salvarCitacaoSupabase, interpretarCitacao, PREFIXO_CITACAO, editarCitacaoSupabase, excluirCitacaoSupabase } from './services/livrosSupabase';
+import { cadastrarLivroSupabase, listarLivrosSupabase, CadastroParcialError, editarLivroSupabase, atualizarDadosLivroSupabase, excluirLivroSupabase, salvarLeituraSupabase, atualizarProgressoSupabase, registrarDiarioSupabase, editarAnotacaoSupabase, excluirAnotacaoSupabase, salvarCitacaoSupabase, interpretarCitacao, PREFIXO_CITACAO, editarCitacaoSupabase, excluirCitacaoSupabase } from './services/livrosSupabase';
 import { buscarDuplicatasSupabase, encontrarDuplicatas } from './services/verificarDuplicatas';
 import type { CamposBibliograficos, DadosLivro, Livro, HistoricoLeitura } from './types/livro';
 import { ROTULOS_STATUS, formatosDoLivro } from './types/livro';
 
-type Pagina = 'inicio' | 'fisicos' | 'ebooks' | 'desejos' | 'diario' | 'estatisticas' | 'descobrir';
+type Pagina = 'inicio' | 'fisicos' | 'ebooks' | 'desejos' | 'series' | 'diario' | 'estatisticas' | 'descobrir';
 
 export default function App() {
   const [pagina, setPagina] = useState<Pagina>('inicio');
@@ -34,10 +40,24 @@ export default function App() {
   const [detalhes, setDetalhes] = useState<Livro | null>(null);
   const [progresso, setProgresso] = useState<{ livro: Livro; leitura: HistoricoLeitura } | null>(null);
   const [paginaProgresso, setPaginaProgresso] = useState('');
+  const [filtros, setFiltros] = useState<Filtros>(FILTROS_VAZIOS);
+  // Cada página começa sem filtros, para não esconder livros sem aviso.
+  useEffect(() => { setFiltros(FILTROS_VAZIOS); }, [pagina]);
   const [diarioSelecionado, setDiarioSelecionado] = useState<{ livroId: string; leituraId: string } | null>(null);
+  // Ao abrir outra leitura, o campo volta a mostrar a página (é o valor que vem preenchido).
+  useEffect(() => { setDiarioUnidade('pagina'); }, [diarioSelecionado?.leituraId]);
   const [diarioPagina, setDiarioPagina] = useState('');
+  // O progresso pode ser informado em páginas ou em porcentagem (útil quando a edição lida tem outra paginação).
+  const [diarioUnidade, setDiarioUnidade] = useState<'pagina' | 'porcento'>('pagina');
   const [diarioTexto, setDiarioTexto] = useState('');
   const [diarioSpoiler, setDiarioSpoiler] = useState(false);
+  // Scanner remoto: tela de leitura no celular e fila de ISBNs recebidos na conta.
+  const [podeEscanear] = useState(leitorIsbnDisponivel);
+  const [scannerAberto, setScannerAberto] = useState(false);
+  const [filaIsbns, setFilaIsbns] = useState<IsbnEscaneado[]>([]);
+  const [isbnInicial, setIsbnInicial] = useState<string | undefined>();
+  // ISBN da fila que está sendo cadastrado agora: só sai da fila quando o livro é salvo ou mesclado.
+  const isbnEmCadastroRef = useRef<IsbnEscaneado | null>(null);
   const [citacaoTrecho, setCitacaoTrecho] = useState('');
   const [citacaoComentario, setCitacaoComentario] = useState('');
   const [citacaoPagina, setCitacaoPagina] = useState('');
@@ -145,6 +165,7 @@ export default function App() {
         await editarLivroSupabase(editando.id, usuarioId, dados);
         const atualizados = await listarLivrosSupabase(usuarioId);
         setLivros(atualizados);
+        concluirIsbnEmCadastro();
         setModalAberto(false);
         setEditando(null);
         return;
@@ -155,6 +176,7 @@ export default function App() {
       await cadastrarLivroSupabase(dados, usuarioId);
       const atualizados = await listarLivrosSupabase(usuarioId);
       setLivros(atualizados);
+      concluirIsbnEmCadastro();
       setModalAberto(false);
       setEditando(null);
       setAviso([]);
@@ -168,6 +190,67 @@ export default function App() {
       salvandoRef.current = false;
       setSalvando(false);
     }
+  }
+
+  // Fila do scanner remoto: carrega as pendências e escuta novos envios da conta pelo Realtime.
+  useEffect(() => {
+    if (!usuarioId || modoLocal) { setFilaIsbns([]); return; }
+    let ativo = true;
+    const recarregar = () => {
+      listarIsbnsEscaneados(usuarioId)
+        .then(lista => { if (ativo) setFilaIsbns(lista); })
+        .catch(erro => console.warn('Fila do scanner indisponível:', erro));
+    };
+    recarregar();
+    const pararEscuta = escutarIsbnsEscaneados(usuarioId, recarregar);
+    const aoVoltarParaPagina = () => { if (document.visibilityState === 'visible') recarregar(); };
+    document.addEventListener('visibilitychange', aoVoltarParaPagina);
+    return () => { ativo = false; pararEscuta(); document.removeEventListener('visibilitychange', aoVoltarParaPagina); };
+  }, [usuarioId, modoLocal]);
+
+  // Janela fechada: limpa o ISBN que ela usava. Se não foi salvo, ele continua no painel da fila.
+  // Precisa vir ANTES do efeito seguinte: quando a janela fecha após salvar, os dois rodam juntos,
+  // e a limpeza não pode apagar o ISBN do próximo livro que o efeito seguinte acabou de abrir.
+  useEffect(() => { if (!modalAberto) { setIsbnInicial(undefined); isbnEmCadastroRef.current = null; } }, [modalAberto]);
+
+  // Abre sozinho o próximo livro enviado por outro aparelho, quando nada estiver aberto na tela.
+  useEffect(() => {
+    if (modalAberto || scannerAberto || detalhes || progresso || aviso.length > 0 || avisoDialogo || salvando) return;
+    // Não abre sozinho o que este aparelho enviou nem o que já abriu aqui antes (inclusive antes de recarregar).
+    const proximo = filaIsbns.find(item => !foiEnviadoNesteAparelho(item.id) && !jaAbriuNesteAparelho(item.id));
+    if (proximo) {
+      marcarAbertoNesteAparelho(proximo.id);
+      abrirIsbnEscaneado(proximo);
+    }
+  }, [filaIsbns, modalAberto, scannerAberto, detalhes, progresso, aviso, avisoDialogo, salvando]);
+
+  // O ISBN do scanner vale só para a janela que ele abriu.
+
+  /** Retira um ISBN da fila (na tela e no banco). Falhas só são registradas: a fila é recarregada depois. */
+  function retirarDaFila(item: IsbnEscaneado) {
+    setFilaIsbns(fila => fila.filter(x => x.id !== item.id));
+    void removerIsbnEscaneado(item.id).catch(erro => console.warn('Falha ao retirar ISBN da fila:', erro));
+  }
+
+  function abrirIsbnEscaneado(item: IsbnEscaneado) {
+    isbnEmCadastroRef.current = item;
+    setEditando(null);
+    setIsbnInicial(item.isbn);
+    setModalAberto(true);
+  }
+
+  /** Livro vindo do scanner salvo ou mesclado: agora sim o ISBN sai da fila. */
+  function concluirIsbnEmCadastro() {
+    const item = isbnEmCadastroRef.current;
+    isbnEmCadastroRef.current = null;
+    if (item) retirarDaFila(item);
+  }
+
+  /** Livro do scanner que já estava cadastrado sem nada a atualizar: fecha a janela e retira o ISBN da fila. */
+  function dispensarIsbnEmCadastro() {
+    concluirIsbnEmCadastro();
+    setModalAberto(false);
+    setEditando(null);
   }
 
   /** Mesclagem com o catálogo: atualiza só os dados bibliográficos do livro escolhido. */
@@ -185,6 +268,7 @@ export default function App() {
       if (!usuarioId) return;
       await atualizarDadosLivroSupabase(livroId, usuarioId, campos);
       setLivros(await listarLivrosSupabase(usuarioId));
+      concluirIsbnEmCadastro();
       setModalAberto(false);
       setEditando(null);
     } catch (erro) {
@@ -264,7 +348,15 @@ export default function App() {
     const livro = livros.find(v => v.id === diarioSelecionado.livroId);
     const leitura = livro?.historico?.find(v => v.id === diarioSelecionado.leituraId);
     if (!livro || !leitura) return;
-    const pagina = Number(diarioPagina);
+    const valorInformado = Number(diarioPagina.replace(',', '.'));
+    const emPorcentagem = diarioUnidade === 'porcento' && !!livro.paginas;
+    if (emPorcentagem && (diarioPagina.trim() === '' || !Number.isFinite(valorInformado) || valorInformado < 0 || valorInformado > 100)) {
+      avisar('Informe uma porcentagem entre 0 e 100.'); return;
+    }
+    const pagina = emPorcentagem ? Math.round(valorInformado / 100 * livro.paginas!) : valorInformado;
+    if (emPorcentagem && pagina < leitura.paginaAtual) {
+      avisar(`Essa porcentagem fica antes do progresso atual (${Math.round(leitura.paginaAtual / livro.paginas! * 100)}%).`); return;
+    }
     if (!Number.isSafeInteger(pagina) || diarioPagina.trim() === '' || pagina < leitura.paginaAtual || (livro.paginas !== null && pagina > livro.paginas)) {
       avisar('Informe uma página válida, igual ou posterior à atual.'); return;
     }
@@ -283,7 +375,7 @@ export default function App() {
         await registrarDiarioSupabase(usuarioId, livro.id, leitura.id, pagina, diarioTexto, diarioSpoiler);
         setLivros(await listarLivrosSupabase(usuarioId));
       }
-      setDiarioTexto(''); setDiarioSpoiler(false); setDiarioPagina(String(pagina));
+      setDiarioTexto(''); setDiarioSpoiler(false); setDiarioPagina(emPorcentagem ? diarioPagina : String(pagina));
     } catch (erro) { setErroArmazenamento('Não foi possível registrar o diário: ' + (erro instanceof Error ? erro.message : String(erro))); }
     finally { salvandoRef.current = false; setSalvando(false); }
   }
@@ -401,10 +493,30 @@ export default function App() {
     finally { salvandoRef.current = false; setSalvando(false); }
   }
 
+  /** Pede confirmação, explicando o que será apagado junto, e exclui o livro. */
   function excluirLivro(livro: Livro) {
-    if (!modoLocal) return;
-    if (!window.confirm(`Excluir “${livro.titulo}” da biblioteca local?`)) return;
-    persistirLocal(livros.filter(item => item.id !== livro.id));
+    const leituras = livro.historico?.length ?? 0;
+    const junto = leituras > 0
+      ? ` Também serão apagadas ${leituras === 1 ? 'a leitura registrada' : `as ${leituras} leituras registradas`}, com avaliações, anotações e citações do diário.`
+      : '';
+    confirmar('Excluir livro?', `“${livro.titulo}” será removido da sua biblioteca.${junto} Não é possível desfazer.`, () => { void confirmarExclusaoLivro(livro); });
+  }
+
+  async function confirmarExclusaoLivro(livro: Livro) {
+    if (modoLocal) { persistirLocal(livros.filter(item => item.id !== livro.id)); return; }
+    if (!usuarioId || salvandoRef.current) return;
+    salvandoRef.current = true;
+    setSalvando(true);
+    try {
+      await excluirLivroSupabase(usuarioId, livro.id);
+      setLivros(await listarLivrosSupabase(usuarioId));
+    } catch (erro) {
+      console.error('Erro ao excluir livro:', erro);
+      avisar('Não foi possível excluir o livro. Nada foi apagado: ' + (erro instanceof Error ? erro.message : String(erro)));
+    } finally {
+      salvandoRef.current = false;
+      setSalvando(false);
+    }
   }
 
   const menu = [
@@ -412,16 +524,22 @@ export default function App() {
     { id: 'fisicos', nome: 'Biblioteca física', icone: LibraryBig },
     { id: 'ebooks', nome: 'Ebooks', icone: BookMarked },
     { id: 'desejos', nome: 'Lista de desejos', icone: Heart },
+    { id: 'series', nome: 'Séries', icone: Layers },
     { id: 'diario', nome: 'Diário de leitura', icone: BookOpen },
     { id: 'estatisticas', nome: 'Estatísticas', icone: ChartNoAxesColumn },
     { id: 'descobrir', nome: 'Descobrir', icone: Sparkles },
   ] as const;
   const titulos: Record<Pagina, string> = {
     inicio: 'Seu cantinho literário', fisicos: 'Biblioteca física', ebooks: 'Biblioteca digital',
-    desejos: 'Lista de desejos', diario: 'Diário de leitura', estatisticas: 'Estatísticas literárias',
+    desejos: 'Lista de desejos', series: 'Séries', diario: 'Diário de leitura', estatisticas: 'Estatísticas literárias',
     descobrir: 'Descubra sua próxima leitura',
   };
-  const livrosExibidos = useMemo(() => {
+  // Saudação da página inicial, com o primeiro nome da conta quando houver.
+  const metadados = sessao?.user?.user_metadata as Record<string, unknown> | undefined;
+  const nomeConta = String(metadados?.nome ?? metadados?.full_name ?? metadados?.name ?? '').trim().split(/\s+/)[0];
+  const hora = new Date().getHours();
+  const saudacao = (hora < 12 ? 'Bom dia' : hora < 18 ? 'Boa tarde' : 'Boa noite') + (nomeConta ? `, ${nomeConta}` : '');
+  const livrosDaPagina = useMemo(() => {
     let selecionados = livros;
     if (pagina === 'fisicos') selecionados = livros.filter(l => formatosDoLivro(l).includes('fisico'));
     if (pagina === 'ebooks') selecionados = livros.filter(l => formatosDoLivro(l).includes('ebook'));
@@ -431,9 +549,19 @@ export default function App() {
     if (pagina === 'descobrir') selecionados = livros.filter(l => l.status === 'quero_ler');
     if (pagina === 'estatisticas') selecionados = livros.filter(l => l.status === 'concluido');
     const busca = termoBusca.trim().toLocaleLowerCase('pt-BR');
-    if (busca) selecionados = selecionados.filter(l => `${l.titulo} ${l.autor} ${l.genero}`.toLocaleLowerCase('pt-BR').includes(busca));
+    if (busca) selecionados = selecionados.filter(l => `${l.titulo} ${l.autor} ${l.genero} ${l.serieNome ?? ''}`.toLocaleLowerCase('pt-BR').includes(busca));
+    if (pagina === 'diario') {
+      // No diário, as leituras em andamento vêm primeiro; as concluídas, da mais recente para a mais antiga.
+      const prioridade: Record<string, number> = { lendo: 0, pausado: 1, concluido: 2, abandonado: 3 };
+      selecionados = [...selecionados].sort((a, b) =>
+        (prioridade[a.status] ?? 9) - (prioridade[b.status] ?? 9)
+        || (b.dataFim ?? '').localeCompare(a.dataFim ?? '')
+        || a.titulo.localeCompare(b.titulo, 'pt-BR'));
+    }
     return selecionados;
   }, [livros, pagina, termoBusca]);
+  const livrosExibidos = useMemo(() => aplicarFiltros(livrosDaPagina, filtros), [livrosDaPagina, filtros]);
+  const filtrando = !!termoBusca.trim() || quantosFiltros(filtros) > 0;
 
   if (verificando && !modoLocal) return <div className="tela-carregamento"><p>📚 Abrindo sua biblioteca...</p></div>;
   if (recuperandoSenha && !modoLocal) return <RecuperarSenha aoConcluir={() => { setRecuperandoSenha(false); setSessao(null); }} />;
@@ -444,36 +572,62 @@ export default function App() {
       <aside className="barra-lateral">
         <div className="marca"><span className="marca-icone">📚</span><div><h1>Minha Biblioteca</h1><p>Um universo de histórias</p></div></div>
         <nav className="menu">{menu.map(item => { const Icone = item.icone; return <button key={item.id} className={`menu-item ${pagina === item.id ? 'ativo' : ''}`} onClick={() => { setPagina(item.id); setBuscando(false); setTermoBusca(''); }}><Icone size={19} /><span>{item.nome}</span></button>; })}</nav>
-        <div className="rodape-menu"><button className="botao-sair" onClick={sair}><LogOut size={18} />{modoLocal ? 'Sair do modo local' : 'Sair da biblioteca'}</button><p>🍂 Um livro de cada vez.</p></div>
+        <div className="rodape-menu"><button className="botao-sair" onClick={sair} aria-label={modoLocal ? 'Sair do modo local' : 'Sair da biblioteca'}><LogOut size={18} /><span className="sair-completo">{modoLocal ? 'Sair do modo local' : 'Sair da biblioteca'}</span><span className="sair-curto">Sair</span></button><p>🍂 Um livro de cada vez.</p></div>
       </aside>
       <main className="conteudo">
         <header className="cabecalho">
-          <div><span className="subtitulo">{modoLocal ? 'MINHA BIBLIOTECA · MODO LOCAL' : 'MINHA BIBLIOTECA · SUPABASE'}</span><h2>{titulos[pagina]}</h2></div>
-          <div className="cabecalho-acoes"><button className="botao-secundario" onClick={() => exportarLivros(livros)} title="Exportar cópia de segurança da estante exibida"><Download size={17} /> Exportar backup</button><button className="botao-primario" disabled={carregandoLivros || salvando || !!erroArmazenamento && !modoLocal} onClick={() => { setEditando(null); setModalAberto(true); }}><Plus size={18} /> Adicionar livro</button></div>
+          <div><span className="subtitulo">{modoLocal ? 'MINHA BIBLIOTECA · MODO LOCAL' : 'MINHA BIBLIOTECA'}</span><h2>{pagina === 'inicio' ? saudacao : titulos[pagina]}</h2></div>
+          <div className="cabecalho-acoes">{!modoLocal && podeEscanear && <button className="botao-secundario" onClick={() => setScannerAberto(true)} title="Escanear livros no celular e cadastrar no notebook"><Smartphone size={17} /> Scanner para o notebook</button>}<button className="botao-secundario" onClick={() => exportarLivros(livros)} title="Exportar cópia de segurança da estante exibida"><Download size={17} /> Exportar backup</button><button className="botao-primario" disabled={carregandoLivros || salvando || !!erroArmazenamento && !modoLocal} onClick={() => { setEditando(null); setModalAberto(true); }}><Plus size={18} /> Adicionar livro</button></div>
         </header>
         {erroArmazenamento && <p className="aviso-armazenamento" role="alert">{erroArmazenamento}</p>}
-        <p className="aviso-local">{modoLocal ? 'Seus livros estão armazenados somente neste navegador. Exporte um backup regularmente.' : 'Estante da sua conta Supabase. Livros antigos do navegador continuam preservados separadamente; nenhuma importação automática foi realizada. Edição remota disponível para livros com um exemplar e uma leitura; exclusão remota permanece desabilitada.'}</p>
+        {filaIsbns.length > 0 && <section className="fila-scanner" aria-live="polite">
+          <strong><Smartphone size={16} /> {filaIsbns.length === 1 ? '1 livro escaneado no celular' : filaIsbns.length + ' livros escaneados no celular'} aguardando cadastro</strong>
+          <ul>{filaIsbns.map(item => <li key={item.id}>
+            <span>ISBN {item.isbn}{modalAberto && isbnInicial === item.isbn ? ' · em cadastro agora' : ''}</span>
+            <button type="button" className="botao-primario" disabled={modalAberto || salvando} onClick={() => abrirIsbnEscaneado(item)}>Cadastrar</button>
+            <button type="button" className="botao-secundario" onClick={() => retirarDaFila(item)}>Descartar</button>
+          </li>)}</ul>
+        </section>}
+        {modoLocal && <p className="aviso-local">Seus livros estão armazenados somente neste navegador. Exporte um backup regularmente.</p>}
         {carregandoLivros && <p role="status">Carregando livros da sua conta...</p>}
-        {pagina === 'inicio' && <>
-          <section className="boas-vindas"><span className="etiqueta">🍃 SUA JORNADA LITERÁRIA</span><h3>Todo livro é uma nova descoberta.</h3><p>Organize suas leituras, guarde suas impressões e descubra histórias que combinam com você.</p><button className="botao-secundario" onClick={() => setPagina('fisicos')}>Explorar minha estante →</button></section>
-          <section className="indicadores">
-            <div className="indicador"><span>Livros na biblioteca</span><strong>{livros.filter(l => formatosDoLivro(l).length > 0).length}</strong><small>Sua coleção começa aqui</small></div>
-            <div className="indicador"><span>Livros concluídos</span><strong>{livros.filter(l => l.status === 'concluido' && formatosDoLivro(l).length > 0).length}</strong><small>Histórias vividas</small></div>
-            <div className="indicador"><span>Lendo atualmente</span><strong>{livros.filter(l => l.status === 'lendo' && formatosDoLivro(l).length > 0).length}</strong><small>Em andamento</small></div>
-            <div className="indicador"><span>Lista de desejos</span><strong>{livros.filter(l => l.desejo).length}</strong><small>Próximas descobertas</small></div>
-          </section>
-        </>}
+        {pagina === 'inicio' && !carregandoLivros && <PainelInicial livros={livros}
+          aoRegistrar={(livro, leituraId) => { const leitura = livro.historico?.find(h => h.id === leituraId); setDiarioSelecionado({ livroId: livro.id, leituraId }); setDiarioPagina(String(leitura?.paginaAtual ?? livro.paginaAtual ?? 0)); setPagina('diario'); }}
+          aoAbrir={setDetalhes} aoEscolherLeitura={() => setPagina('descobrir')} />}
         {pagina === 'estatisticas' && <EstatisticasLiterarias livros={livros} />}
+        {pagina === 'series' && <SeriesLiterarias livros={livros} aoAbrir={setDetalhes} />}
         {pagina === 'diario' && diarioSelecionado && (() => {
           const livro = livros.find(v => v.id === diarioSelecionado.livroId);
           const leitura = livro?.historico?.find(v => v.id === diarioSelecionado.leituraId);
           if (!livro || !leitura) return <p>Esta leitura não está mais disponível.</p>;
           return <section className="diario-pagina">
             <button type="button" className="botao-secundario" onClick={() => setDiarioSelecionado(null)}>← Voltar às leituras</button>
-            <div className="diario-cabecalho"><span className="subtitulo">MEU DIÁRIO DE LEITURA</span><h3>{livro.titulo}</h3><p>{ROTULOS_STATUS[leitura.status]} · {leitura.paginaAtual}{livro.paginas ? ` de ${livro.paginas}` : ''} páginas</p></div>
+            <div className="diario-cabecalho"><span className="subtitulo">MEU DIÁRIO DE LEITURA</span><h3>{livro.titulo}</h3><p>{ROTULOS_STATUS[leitura.status]} · {leitura.paginaAtual}{livro.paginas ? ` de ${livro.paginas}` : ''} páginas{livro.paginas ? ` · ${Math.round(leitura.paginaAtual / livro.paginas * 100)}%` : ''}</p></div>
             {leitura.status === 'lendo' && <form className="diario-formulario" onSubmit={e => { e.preventDefault(); void salvarEntradaDiario(); }}>
               <h4>Novo registro</h4>
-              <div className="campo-livro"><label htmlFor="diario-pagina">Página atual</label><input id="diario-pagina" type="number" min={leitura.paginaAtual} max={livro.paginas ?? undefined} value={diarioPagina} onChange={e => setDiarioPagina(e.target.value)} required /></div>
+              {(() => {
+                const total = livro.paginas;
+                const emPct = diarioUnidade === 'porcento' && !!total;
+                const valor = Number(diarioPagina.replace(',', '.'));
+                const trocar = (unidade: 'pagina' | 'porcento') => {
+                  if (unidade === diarioUnidade || !total) return;
+                  // Converte o valor já digitado para a outra unidade.
+                  if (diarioPagina.trim() !== '' && Number.isFinite(valor)) setDiarioPagina(unidade === 'porcento' ? String(Math.round(valor / total * 1000) / 10) : String(Math.round(valor / 100 * total)));
+                  setDiarioUnidade(unidade);
+                };
+                const equivalente = diarioPagina.trim() !== '' && Number.isFinite(valor) && total
+                  ? (emPct ? `≈ página ${Math.round(valor / 100 * total)} de ${total}` : `≈ ${Math.round(valor / total * 100)}% do livro`) : '';
+                return <div className="campo-livro">
+                  <div className="diario-unidade-linha"><label htmlFor="diario-pagina">{emPct ? 'Progresso (%)' : 'Página atual'}</label>
+                    <div className="diario-unidade" role="group" aria-label="Unidade do progresso">
+                      <button type="button" aria-pressed={!emPct} onClick={() => trocar('pagina')}>Páginas</button>
+                      <button type="button" aria-pressed={emPct} disabled={!total} title={total ? undefined : 'Cadastre o número de páginas do livro para usar porcentagem'} onClick={() => trocar('porcento')}>%</button>
+                    </div></div>
+                  {emPct
+                    ? <input id="diario-pagina" type="number" min={0} max={100} step="0.1" inputMode="decimal" value={diarioPagina} onChange={e => setDiarioPagina(e.target.value)} required />
+                    : <input id="diario-pagina" type="number" min={leitura.paginaAtual} max={total ?? undefined} value={diarioPagina} onChange={e => setDiarioPagina(e.target.value)} required />}
+                  {equivalente && <small className="diario-equivalente">{equivalente}</small>}
+                </div>;
+              })()}
               <div className="campo-livro"><label htmlFor="diario-texto">Impressões da leitura</label><textarea id="diario-texto" rows={4} maxLength={10000} value={diarioTexto} onChange={e => setDiarioTexto(e.target.value)} placeholder="O que você está achando? Que detalhe chamou sua atenção?"/></div>
               <label className="diario-checkbox"><input type="checkbox" checked={diarioSpoiler} onChange={e => setDiarioSpoiler(e.target.checked)}/> Contém spoilers</label>
               <button type="submit" className="botao-primario" disabled={salvando}>{salvando ? 'Salvando...' : 'Salvar registro'}</button>
@@ -518,10 +672,11 @@ export default function App() {
             </article>)}</div> : <p>Esta leitura ainda não tem registros no diário.</p>}
           </section>;
         })()}
-        {pagina !== 'estatisticas' && !(pagina === 'diario' && diarioSelecionado) && <section className="secao-estante">
+        {pagina !== 'estatisticas' && pagina !== 'series' && !(pagina === 'diario' && diarioSelecionado) && <section className="secao-estante">
           <div className="secao-titulo"><div><span className="subtitulo">SUA COLEÇÃO</span><h3>{pagina === 'inicio' ? 'Minha estante' : titulos[pagina]}</h3></div><button className="botao-busca" onClick={() => { setBuscando(!buscando); setTermoBusca(''); }}><Search size={18} /> Buscar</button></div>
+          <FiltrosEstante livros={livrosDaPagina} filtros={filtros} aoMudar={setFiltros} />
           {buscando && <div className="busca-livros"><Search size={18} /><input autoFocus aria-label="Pesquisar livros" placeholder="Buscar por título, autor ou gênero..." value={termoBusca} onChange={e => setTermoBusca(e.target.value)} /></div>}
-          {!carregandoLivros && !erroArmazenamento && livrosExibidos.length === 0 ? <div className="estado-vazio"><div className="estado-vazio-icone">📖</div><h3>{termoBusca ? 'Nenhum livro encontrado' : 'Uma estante esperando histórias...'}</h3><p>{termoBusca ? 'Tente outro título, autor ou gênero.' : 'Ainda não há livros nesta seção. Que tal começar adicionando um livro especial?'}</p><button className="botao-primario" onClick={() => { setEditando(null); setModalAberto(true); }}><Plus size={18} /> Adicionar livro</button></div>
+          {!carregandoLivros && !erroArmazenamento && livrosExibidos.length === 0 ? <div className="estado-vazio"><div className="estado-vazio-icone">📖</div><h3>{filtrando ? 'Nenhum livro encontrado' : 'Uma estante esperando histórias...'}</h3><p>{filtrando ? 'Tente outra busca ou limpe os filtros.' : 'Ainda não há livros nesta seção. Que tal começar adicionando um livro especial?'}</p><button className="botao-primario" onClick={() => { setEditando(null); setModalAberto(true); }}><Plus size={18} /> Adicionar livro</button></div>
           : <div className="grade-livros">{livrosExibidos.map(livro => (
             <article className="cartao-livro cartao-livro-compacto" key={livro.id}>
               <div className="capa-livro capa-livro-compacta">
@@ -540,6 +695,7 @@ export default function App() {
               <div className="cartao-livro-corpo cartao-livro-corpo-compacto">
                 <h4 title={livro.titulo}>{livro.titulo}</h4>
                 <p title={livro.autor}>{livro.autor}</p>
+                {livro.serieNome && <p className="cartao-serie" title={`Série ${livro.serieNome}`}>{livro.serieNome}{livro.volume != null ? ' · vol. ' + formatarVolume(livro.volume) : ''}</p>}
                 {(() => {
                   const atual = livro.historico?.find(leitura => leitura.status === 'lendo');
                   if (!atual || !livro.paginas || livro.paginas <= 0) return null;
@@ -571,6 +727,12 @@ export default function App() {
                 <dl>
                   <dt>Exemplares</dt><dd>{formatosDoLivro(detalhes).length ? formatosDoLivro(detalhes).map(f => f === 'fisico' ? 'Físico' : 'Ebook').join(' e ') : 'Ainda não possui'}</dd>
                   <dt>Status</dt><dd>{ROTULOS_STATUS[detalhes.status]}</dd>
+                  {detalhes.serieNome && <><dt>Série</dt><dd>{detalhes.serieNome}{detalhes.volume != null ? ' · volume ' + formatarVolume(detalhes.volume) : ''}
+                    {(() => {
+                      const outros = livros.filter(l => l.id !== detalhes.id && l.serieNome === detalhes.serieNome)
+                        .sort((a, b) => (a.volume ?? Infinity) - (b.volume ?? Infinity));
+                      return outros.length > 0 && <span className="ficha-serie-outros">Também na estante: {outros.map(l => l.volume != null ? 'vol. ' + formatarVolume(l.volume) : l.titulo).join(', ')}</span>;
+                    })()}</dd></>}
                   <dt>Gênero</dt><dd>{detalhes.genero || 'Não informado'}</dd>
                   <dt>Páginas</dt><dd>{detalhes.paginas ?? 'Não informado'}</dd>
                   <dt>ISBN</dt><dd>{detalhes.isbn || 'Não informado'}</dd>
@@ -634,7 +796,7 @@ export default function App() {
                   setLeituraEmEdicao({ livro: detalhes, leitura: null }); setDetalhes(null);
                 }}><Plus size={17}/> Nova leitura</button>
               )}
-              {modoLocal && <button type="button" className="botao-secundario" onClick={() => { const livro = detalhes; setDetalhes(null); excluirLivro(livro); }}><Trash2 size={16} /> Excluir livro local</button>}
+              <button type="button" className="botao-secundario" disabled={salvando} onClick={() => { const livro = detalhes; setDetalhes(null); excluirLivro(livro); }}><Trash2 size={16} /> Excluir livro</button>
               <button type="button" className="botao-secundario" onClick={() => setDetalhes(null)}>Fechar</button>
               <button type="button" className="botao-primario" onClick={() => { setEditando(detalhes); setDetalhes(null); setModalAberto(true); }}><Pencil size={16} /> Editar livro</button>
             </div>
@@ -661,7 +823,8 @@ export default function App() {
           <div className="modal-acoes"><button type="button" className="botao-secundario" disabled={salvando} onClick={() => setProgresso(null)}>Cancelar</button><button type="submit" className="botao-primario" disabled={salvando}>{salvando ? 'Salvando...' : 'Salvar progresso'}</button></div>
         </form></section></div>}
       {leituraEmEdicao && <FormularioLeitura titulo={leituraEmEdicao.livro.titulo} paginas={leituraEmEdicao.livro.paginas} leitura={leituraEmEdicao.leitura} salvando={salvando} aoSalvar={salvarLeitura} aoFechar={() => { if (!salvando) setLeituraEmEdicao(null); }}/>}
-      {modalAberto && <FormularioLivro key={editando?.id ?? 'novo'} livro={editando} livros={livros} aoSalvar={salvarCadastro} aoMesclar={mesclarCadastro} aoFechar={() => { if (!salvando) { setModalAberto(false); setEditando(null); } }} />}
+      {scannerAberto && <ScannerRemoto aoFechar={() => setScannerAberto(false)} />}
+      {modalAberto && <FormularioLivro key={editando?.id ?? 'novo-' + (isbnInicial ?? '')} livro={editando} livros={livros} isbnInicial={editando ? undefined : isbnInicial} aoDispensarIsbn={dispensarIsbnEmCadastro} aoSalvar={salvarCadastro} aoMesclar={mesclarCadastro} aoFechar={() => { if (!salvando) { setModalAberto(false); setEditando(null); } }} />}
     </div>
   );
 }

@@ -62,9 +62,11 @@ interface Props {
   catalogo: LivroEncontrado;
   aoConfirmar: (campos: CamposBibliograficos) => void;
   aoVoltar: () => void;
+  /** Encerra sem gravar nada, quando o catálogo não traz informação nova. */
+  aoConcluirSemAlteracoes?: () => void;
 }
 
-export default function MesclarLivro({ existente, catalogo, aoConfirmar, aoVoltar }: Props) {
+export default function MesclarLivro({ existente, catalogo, aoConfirmar, aoVoltar, aoConcluirSemAlteracoes }: Props) {
   const daBiblioteca = useMemo(() => camposDoLivro(existente), [existente]);
   const [doCatalogo, setDoCatalogo] = useState<CamposBibliograficos>(() => camposDoCatalogo(catalogo));
 
@@ -119,7 +121,9 @@ export default function MesclarLivro({ existente, catalogo, aoConfirmar, aoVolta
           </div>}
       <div className="modal-acoes">
         <button type="button" className="botao-secundario" onClick={aoVoltar}><ArrowLeft size={16} /> Voltar</button>
-        {diferentes.length > 0 && <button type="button" className="botao-primario" onClick={confirmar}><Check size={17} /> Salvar mesclagem</button>}
+        {diferentes.length > 0
+          ? <button type="button" className="botao-primario" onClick={confirmar}><Check size={17} /> Salvar mesclagem</button>
+          : aoConcluirSemAlteracoes && <button type="button" className="botao-primario" onClick={aoConcluirSemAlteracoes}><Check size={17} /> Concluir</button>}
       </div>
     </div>
   );

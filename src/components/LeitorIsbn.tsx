@@ -58,12 +58,17 @@ async function melhorarCamera(trilha: MediaStreamTrack): Promise<void> {
   }
 }
 
+/** No modo contínuo, o mesmo código só é aceito de novo depois deste intervalo. */
+const INTERVALO_REPETICAO_MS = 4000;
+
 interface Props {
   aoLer: (isbn: string) => void;
   aoFechar: () => void;
+  /** Mantém a câmera aberta após cada leitura (scanner para o notebook). */
+  continuo?: boolean;
 }
 
-export default function LeitorIsbn({ aoLer, aoFechar }: Props) {
+export default function LeitorIsbn({ aoLer, aoFechar, continuo = false }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const detectorRef = useRef<DetectorDeCodigos | null>(null);
   const fotoRef = useRef<HTMLInputElement>(null);
@@ -71,6 +76,27 @@ export default function LeitorIsbn({ aoLer, aoFechar }: Props) {
   const [erro, setErro] = useState('');
   const [mostrarDica, setMostrarDica] = useState(false);
   const [analisandoFoto, setAnalisandoFoto] = useState(false);
+  const ultimaLeituraRef = useRef<{ isbn: string; quando: number } | null>(null);
+
+  /**
+   * Entrega um ISBN lido. No modo contínuo, ignora o mesmo código lido de novo em
+   * seguida (a câmera ainda está apontada para ele). Devolve true se o ISBN foi entregue.
+   */
+  function entregar(isbn: string): boolean {
+    const agora = Date.now();
+    const ultima = ultimaLeituraRef.current;
+    if (continuo && ultima && ultima.isbn === isbn && agora - ultima.quando < INTERVALO_REPETICAO_MS) return false;
+    ultimaLeituraRef.current = { isbn, quando: agora };
+    navigator.vibrate?.(80);
+    aoLer(isbn);
+    if (continuo) {
+      setMensagem('Lido: ' + isbn + '. Aponte para o próximo livro.');
+      setMostrarDica(false);
+    }
+    return true;
+  }
+  const entregarRef = useRef(entregar);
+  entregarRef.current = entregar;
 
   useEffect(() => {
     const Detector = obterDetector();
@@ -120,9 +146,8 @@ export default function LeitorIsbn({ aoLer, aoFechar }: Props) {
             const codigos = await detector.detect(video);
             const isbn = codigos.map(c => c.rawValue).find(eIsbnDeCodigoDeBarras);
             if (isbn && ativo) {
-              encerrar();
-              navigator.vibrate?.(80);
-              aoLer(isbn);
+              if (!continuo) encerrar();
+              entregarRef.current(isbn);
             }
           } catch {
             // Um quadro que não pôde ser analisado é ignorado; o próximo é tentado.
@@ -140,7 +165,7 @@ export default function LeitorIsbn({ aoLer, aoFechar }: Props) {
     })();
 
     return encerrar;
-  }, [aoLer]);
+  }, [continuo]);
 
   /** Alternativa à câmera ao vivo: uma foto em resolução máxima, com o foco automático do aparelho. */
   async function lerFoto(evento: ChangeEvent<HTMLInputElement>) {
@@ -156,8 +181,7 @@ export default function LeitorIsbn({ aoLer, aoFechar }: Props) {
       imagem.close();
       const isbn = codigos.map(c => c.rawValue).find(eIsbnDeCodigoDeBarras);
       if (isbn) {
-        navigator.vibrate?.(80);
-        aoLer(isbn);
+        entregar(isbn);
       } else {
         setMensagem('Não encontrei um código de livro na foto. Tente de novo, com o código centralizado e nítido, ou digite o ISBN.');
         setMostrarDica(false);
@@ -188,7 +212,7 @@ export default function LeitorIsbn({ aoLer, aoFechar }: Props) {
             <Camera size={15} /> Fotografar o código
           </button>
         </>}
-        <button type="button" className="leitor-isbn-fechar" onClick={aoFechar}><X size={15} /> {erro ? 'Fechar' : 'Cancelar leitura'}</button>
+        <button type="button" className="leitor-isbn-fechar" onClick={aoFechar}><X size={15} /> {erro ? 'Fechar' : continuo ? 'Encerrar scanner' : 'Cancelar leitura'}</button>
       </div>
     </div>
   );
