@@ -44,7 +44,11 @@ export default function App() {
   // Cada página começa sem filtros, para não esconder livros sem aviso.
   useEffect(() => { setFiltros(FILTROS_VAZIOS); }, [pagina]);
   const [diarioSelecionado, setDiarioSelecionado] = useState<{ livroId: string; leituraId: string } | null>(null);
+  // Ao abrir outra leitura, o campo volta a mostrar a página (é o valor que vem preenchido).
+  useEffect(() => { setDiarioUnidade('pagina'); }, [diarioSelecionado?.leituraId]);
   const [diarioPagina, setDiarioPagina] = useState('');
+  // O progresso pode ser informado em páginas ou em porcentagem (útil quando a edição lida tem outra paginação).
+  const [diarioUnidade, setDiarioUnidade] = useState<'pagina' | 'porcento'>('pagina');
   const [diarioTexto, setDiarioTexto] = useState('');
   const [diarioSpoiler, setDiarioSpoiler] = useState(false);
   // Scanner remoto: tela de leitura no celular e fila de ISBNs recebidos na conta.
@@ -344,7 +348,15 @@ export default function App() {
     const livro = livros.find(v => v.id === diarioSelecionado.livroId);
     const leitura = livro?.historico?.find(v => v.id === diarioSelecionado.leituraId);
     if (!livro || !leitura) return;
-    const pagina = Number(diarioPagina);
+    const valorInformado = Number(diarioPagina.replace(',', '.'));
+    const emPorcentagem = diarioUnidade === 'porcento' && !!livro.paginas;
+    if (emPorcentagem && (diarioPagina.trim() === '' || !Number.isFinite(valorInformado) || valorInformado < 0 || valorInformado > 100)) {
+      avisar('Informe uma porcentagem entre 0 e 100.'); return;
+    }
+    const pagina = emPorcentagem ? Math.round(valorInformado / 100 * livro.paginas!) : valorInformado;
+    if (emPorcentagem && pagina < leitura.paginaAtual) {
+      avisar(`Essa porcentagem fica antes do progresso atual (${Math.round(leitura.paginaAtual / livro.paginas! * 100)}%).`); return;
+    }
     if (!Number.isSafeInteger(pagina) || diarioPagina.trim() === '' || pagina < leitura.paginaAtual || (livro.paginas !== null && pagina > livro.paginas)) {
       avisar('Informe uma página válida, igual ou posterior à atual.'); return;
     }
@@ -363,7 +375,7 @@ export default function App() {
         await registrarDiarioSupabase(usuarioId, livro.id, leitura.id, pagina, diarioTexto, diarioSpoiler);
         setLivros(await listarLivrosSupabase(usuarioId));
       }
-      setDiarioTexto(''); setDiarioSpoiler(false); setDiarioPagina(String(pagina));
+      setDiarioTexto(''); setDiarioSpoiler(false); setDiarioPagina(emPorcentagem ? diarioPagina : String(pagina));
     } catch (erro) { setErroArmazenamento('Não foi possível registrar o diário: ' + (erro instanceof Error ? erro.message : String(erro))); }
     finally { salvandoRef.current = false; setSalvando(false); }
   }
@@ -589,10 +601,33 @@ export default function App() {
           if (!livro || !leitura) return <p>Esta leitura não está mais disponível.</p>;
           return <section className="diario-pagina">
             <button type="button" className="botao-secundario" onClick={() => setDiarioSelecionado(null)}>← Voltar às leituras</button>
-            <div className="diario-cabecalho"><span className="subtitulo">MEU DIÁRIO DE LEITURA</span><h3>{livro.titulo}</h3><p>{ROTULOS_STATUS[leitura.status]} · {leitura.paginaAtual}{livro.paginas ? ` de ${livro.paginas}` : ''} páginas</p></div>
+            <div className="diario-cabecalho"><span className="subtitulo">MEU DIÁRIO DE LEITURA</span><h3>{livro.titulo}</h3><p>{ROTULOS_STATUS[leitura.status]} · {leitura.paginaAtual}{livro.paginas ? ` de ${livro.paginas}` : ''} páginas{livro.paginas ? ` · ${Math.round(leitura.paginaAtual / livro.paginas * 100)}%` : ''}</p></div>
             {leitura.status === 'lendo' && <form className="diario-formulario" onSubmit={e => { e.preventDefault(); void salvarEntradaDiario(); }}>
               <h4>Novo registro</h4>
-              <div className="campo-livro"><label htmlFor="diario-pagina">Página atual</label><input id="diario-pagina" type="number" min={leitura.paginaAtual} max={livro.paginas ?? undefined} value={diarioPagina} onChange={e => setDiarioPagina(e.target.value)} required /></div>
+              {(() => {
+                const total = livro.paginas;
+                const emPct = diarioUnidade === 'porcento' && !!total;
+                const valor = Number(diarioPagina.replace(',', '.'));
+                const trocar = (unidade: 'pagina' | 'porcento') => {
+                  if (unidade === diarioUnidade || !total) return;
+                  // Converte o valor já digitado para a outra unidade.
+                  if (diarioPagina.trim() !== '' && Number.isFinite(valor)) setDiarioPagina(unidade === 'porcento' ? String(Math.round(valor / total * 1000) / 10) : String(Math.round(valor / 100 * total)));
+                  setDiarioUnidade(unidade);
+                };
+                const equivalente = diarioPagina.trim() !== '' && Number.isFinite(valor) && total
+                  ? (emPct ? `≈ página ${Math.round(valor / 100 * total)} de ${total}` : `≈ ${Math.round(valor / total * 100)}% do livro`) : '';
+                return <div className="campo-livro">
+                  <div className="diario-unidade-linha"><label htmlFor="diario-pagina">{emPct ? 'Progresso (%)' : 'Página atual'}</label>
+                    <div className="diario-unidade" role="group" aria-label="Unidade do progresso">
+                      <button type="button" aria-pressed={!emPct} onClick={() => trocar('pagina')}>Páginas</button>
+                      <button type="button" aria-pressed={emPct} disabled={!total} title={total ? undefined : 'Cadastre o número de páginas do livro para usar porcentagem'} onClick={() => trocar('porcento')}>%</button>
+                    </div></div>
+                  {emPct
+                    ? <input id="diario-pagina" type="number" min={0} max={100} step="0.1" inputMode="decimal" value={diarioPagina} onChange={e => setDiarioPagina(e.target.value)} required />
+                    : <input id="diario-pagina" type="number" min={leitura.paginaAtual} max={total ?? undefined} value={diarioPagina} onChange={e => setDiarioPagina(e.target.value)} required />}
+                  {equivalente && <small className="diario-equivalente">{equivalente}</small>}
+                </div>;
+              })()}
               <div className="campo-livro"><label htmlFor="diario-texto">Impressões da leitura</label><textarea id="diario-texto" rows={4} maxLength={10000} value={diarioTexto} onChange={e => setDiarioTexto(e.target.value)} placeholder="O que você está achando? Que detalhe chamou sua atenção?"/></div>
               <label className="diario-checkbox"><input type="checkbox" checked={diarioSpoiler} onChange={e => setDiarioSpoiler(e.target.checked)}/> Contém spoilers</label>
               <button type="submit" className="botao-primario" disabled={salvando}>{salvando ? 'Salvando...' : 'Salvar registro'}</button>
