@@ -196,13 +196,31 @@ export function montarBingo(d: Desafio, livros: Livro[], ano: number): { casas: 
     const vinculo = d.vinculos.find(v => v.casa === String(indice));
     const manual = vinculo ? livros.find(l => l.id === vinculo.livroId) ?? null : null;
     const modelo = TEMAS_BINGO.find(t => t.texto === tema);
-    let livro = manual;
-    if (!livro && !livre && modelo?.criterio) {
-      const r = avaliarDesafio({ ...d, criterio: modelo.criterio, valor: modelo.valor ?? null, alvo: 1, vinculos: [] }, livros, ano);
-      livro = r.livros[0] ?? null;
-    }
-    return { indice, tema, automatico: !!modelo?.criterio, livro, manual: !!manual, vinculoId: vinculo?.id, livre };
+    return { indice, tema, automatico: !!modelo?.criterio, livro: manual, manual: !!manual, vinculoId: vinculo?.id, livre };
   });
+
+  // Cada livro vale uma casa só: os escolhidos à mão ficam fixos, e os automáticos são distribuídos
+  // de forma a marcar o maior número possível de casas (emparelhamento por caminhos aumentantes).
+  const usadosManual = new Set(casas.filter(c => c.manual && c.livro).map(c => c.livro!.id));
+  const candidatos = new Map<number, Livro[]>();
+  for (const c of casas) {
+    if (c.livre || c.manual || !c.automatico) continue;
+    const modelo = TEMAS_BINGO.find(t => t.texto === c.tema)!;
+    const r = avaliarDesafio({ ...d, criterio: modelo.criterio!, valor: modelo.valor ?? null, alvo: 1, vinculos: [] }, livros, ano);
+    candidatos.set(c.indice, r.livros.filter(l => !usadosManual.has(l.id)));
+  }
+  const casaDoLivro = new Map<string, number>();
+  const tentar = (indice: number, visitados: Set<string>): boolean => {
+    for (const livro of candidatos.get(indice) ?? []) {
+      if (visitados.has(livro.id)) continue;
+      visitados.add(livro.id);
+      const ocupante = casaDoLivro.get(livro.id);
+      if (ocupante === undefined || tentar(ocupante, visitados)) { casaDoLivro.set(livro.id, indice); return true; }
+    }
+    return false;
+  };
+  for (const indice of candidatos.keys()) tentar(indice, new Set());
+  for (const [livroId, indice] of casaDoLivro) casas[indice].livro = livros.find(l => l.id === livroId) ?? null;
   const marcada = (i: number) => !!casas[i]?.livre || !!casas[i]?.livro;
   const linhas: number[][] = [];
   for (let k = 0; k < 5; k++) {

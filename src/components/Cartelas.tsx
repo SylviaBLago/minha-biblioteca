@@ -15,8 +15,10 @@ interface Comum {
 }
 
 /** Seletor de livro: lidos no ano primeiro, depois toda a biblioteca. */
-function EscolherLivro({ livros, ano, aoEscolher, aoCancelar, rotulo }: { livros: Livro[]; ano: number; rotulo: string; aoEscolher: (id: string) => void; aoCancelar: () => void }) {
+function EscolherLivro({ livros: todosOsLivros, ano, aoEscolher, aoCancelar, rotulo, emUso }: { livros: Livro[]; ano: number; rotulo: string; aoEscolher: (id: string) => void; aoCancelar: () => void; emUso: Set<string> }) {
   const [id, setId] = useState('');
+  // Livros já escolhidos à mão em outra casa desta cartela não aparecem: cada livro vale uma casa só.
+  const livros = useMemo(() => todosOsLivros.filter(l => !emUso.has(l.id)), [todosOsLivros, emUso]);
   const doAno = useMemo(() => [...new Map(leiturasConcluidas(livros).filter(r => r.leitura.dataFim!.startsWith(String(ano))).map(r => [r.livro.id, r.livro])).values()]
     .sort((a, b) => a.titulo.localeCompare(b.titulo, 'pt-BR')), [livros, ano]);
   const todos = useMemo(() => [...livros].sort((a, b) => a.titulo.localeCompare(b.titulo, 'pt-BR')), [livros]);
@@ -68,7 +70,7 @@ export function CartelaAlfabeto({ desafio, livros, ano, ocupado, aoPreencher, ao
       const casa = casas.find(c => c.chave === aberta)!;
       return <div className="cartela-painel">
         {casa.manual && casa.vinculoId && <button type="button" className="botao-secundario" disabled={ocupado} onClick={() => { aoLimpar(casa.vinculoId!); setAberta(null); }}><X size={14} /> Voltar ao automático</button>}
-        <EscolherLivro livros={livros} ano={ano} rotulo={`Livro da letra ${aberta}`} aoCancelar={() => setAberta(null)} aoEscolher={id => { aoPreencher(aberta, id); setAberta(null); }} />
+        <EscolherLivro livros={livros} ano={ano} emUso={new Set(casas.filter(x => x.manual && x.chave !== aberta && x.livro).map(x => x.livro!.id))} rotulo={`Livro da letra ${aberta}`} aoCancelar={() => setAberta(null)} aoEscolher={id => { aoPreencher(aberta, id); setAberta(null); }} />
       </div>;
     })()}
   </section>;
@@ -99,7 +101,7 @@ export function CartelaBingo({ desafio, livros, ano, ocupado, aoPreencher, aoLim
       return <div className="cartela-painel">
         <p className="cartela-painel-tema">{casa.tema}{casa.automatico && !casa.manual ? ' · o app marca sozinho, mas você pode escolher outro livro' : ''}</p>
         {casa.manual && casa.vinculoId && <button type="button" className="botao-secundario" disabled={ocupado} onClick={() => { aoLimpar(casa.vinculoId!); setAberta(null); }}><X size={14} /> {casa.automatico ? 'Voltar ao automático' : 'Desmarcar'}</button>}
-        <EscolherLivro livros={livros} ano={ano} rotulo="Livro desta casa" aoCancelar={() => setAberta(null)} aoEscolher={id => { aoPreencher(String(aberta), id); setAberta(null); }} />
+        <EscolherLivro livros={livros} ano={ano} emUso={new Set(casas.filter(x => x.manual && x.indice !== aberta && x.livro).map(x => x.livro!.id))} rotulo="Livro desta casa" aoCancelar={() => setAberta(null)} aoEscolher={id => { aoPreencher(String(aberta), id); setAberta(null); }} />
       </div>;
     })()}
   </section>;
