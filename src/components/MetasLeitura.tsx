@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Check, ChevronDown, Plus, Target, Trash2, X } from 'lucide-react';
+import { Check, ChevronDown, Plus, Sparkles, Target, Trash2, X } from 'lucide-react';
 import type { Livro } from '../types/livro';
 import {
   adicionarTbr, atualizarConfigDesafio, criarDesafios, listarTbr, removerTbr, desvincularLivro, preencherCasa, listarMetasEDesafios, removerDesafio, removerMeta, salvarMeta, vincularLivro,
@@ -7,6 +7,7 @@ import {
 } from '../services/metasSupabase';
 import { CATALOGO, CORES_CAPA, PACOTE_INICIAL, avaliarDesafio, casasManuais, ehAutomatico, leiturasConcluidas, montarAlfabeto, montarBingo, novoDesafioDoModelo, sortearBingo } from '../services/desafiosCatalogo';
 import Comemoracao from './Comemoracao';
+import Retrospectiva from './Retrospectiva';
 import { CartelaAlfabeto, CartelaBingo, CartelaCores, CartelaMundo } from './Cartelas';
 import { LeiaSuaEstante } from './ExtrasMetas';
 import ListaDoAno from './ListaDoAno';
@@ -101,6 +102,8 @@ export default function MetasLeitura({ livros, usuarioId }: Props) {
   const [tbr, setTbr] = useState<string[]>([]);
   const [festa, setFesta] = useState<string | null>(null);
   const encerrarFesta = useCallback(() => setFesta(null), []);
+  const [retroAberta, setRetroAberta] = useState(false);
+  const fecharRetro = useCallback(() => setRetroAberta(false), []);
   const [criando, setCriando] = useState<{ formato: string; valor: string | null } | null>(null);
 
   const carregar = useCallback(async () => {
@@ -199,10 +202,15 @@ export default function MetasLeitura({ livros, usuarioId }: Props) {
 
   return <div className="metas-pagina">
     {festa && <Comemoracao mensagem={festa} aoTerminar={encerrarFesta} />}
+    {retroAberta && <Retrospectiva livros={livros} ano={ano} paisesAutores={paisesAutores} meta={metaLivros}
+      desafios={{ concluidos, total: avaliados.length }} aoFechar={fecharRetro} />}
     <div className="metas-topo">
       <div><span className="subtitulo">METAS E DESAFIOS</span><h3>Seu {ano} de leituras</h3></div>
+      <div className="metas-topo-acoes">
+        <button type="button" className="botao-secundario retro-abrir" onClick={() => setRetroAberta(true)}><Sparkles size={16} /> Retrospectiva de {ano}</button>
       <label className="metas-ano"><span>Ano</span>
         <select value={ano} onChange={e => setAno(Number(e.target.value))}>{anos.map(a => <option key={a} value={a}>{a}</option>)}</select></label>
+      </div>
     </div>
     {erro && <p className="metas-erro" role="alert">{erro}</p>}
     {carregando ? <p className="estatisticas-vazio">Carregando suas metas…</p> : <>

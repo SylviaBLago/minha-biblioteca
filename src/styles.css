@@ -1382,3 +1382,38 @@ button:focus-visible {
 .comemoracao-aviso { position: absolute; left: 50%; bottom: 32px; transform: translateX(-50%); max-width: min(520px, 90vw); padding: 14px 22px; border-radius: 16px; background: #354f3d; color: #fffdf8; font-size: 15px; font-weight: 600; text-align: center; box-shadow: 0 12px 30px rgba(53, 79, 61, .3); animation: aviso-surgir .4s ease-out; }
 @keyframes aviso-surgir { from { opacity: 0; transform: translate(-50%, 14px); } }
 @media (prefers-reduced-motion: reduce) { .confete { display: none; } .comemoracao-aviso { animation: none; } }
+
+/* Retrospectiva do ano */
+.metas-topo-acoes { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
+.retro-abrir { display: inline-flex; align-items: center; gap: 6px; }
+.retro-fundo { position: fixed; inset: 0; z-index: 50; display: flex; justify-content: center; align-items: flex-start; padding: 28px 16px; background: rgba(40, 38, 34, .55); overflow-y: auto; }
+.retro { position: relative; width: min(760px, 100%); padding: 34px 34px 26px; border-radius: 24px; background: #fbf6ec; display: grid; gap: 24px; box-shadow: 0 24px 60px rgba(0, 0, 0, .25); }
+.retro-fechar { position: absolute; top: 14px; right: 14px; display: flex; padding: 6px; border: 0; border-radius: 99px; background: transparent; color: #766d63; cursor: pointer; }
+.retro-fechar:hover { background: #efe6d8; }
+.retro-cabecalho h2 { margin: 6px 0 2px; font-family: 'Playfair Display', serif; font-size: 34px; color: #354f3d; }
+.retro-cabecalho p, .retro-vazio, .retro-rodape { margin: 0; font-size: 13px; color: #9b8e80; }
+.retro-numeros { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.retro-numeros div { display: grid; gap: 2px; padding: 16px; border-radius: 16px; background: #354f3d; color: #fffdf8; }
+.retro-numeros strong { font: 600 32px 'Playfair Display', serif; line-height: 1.1; }
+.retro-numeros span { font-size: 13px; opacity: .9; }
+.retro-numeros small { font-size: 11px; color: #e3cf9f; }
+.retro-destaques { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.retro-destaque { display: flex; gap: 12px; align-items: center; padding: 12px; border: 1px solid #e6dcc9; border-radius: 16px; background: #fffdf8; min-width: 0; }
+.retro-destaque img, .retro-sem-capa { flex: none; width: 56px; height: 84px; border-radius: 6px; object-fit: cover; background: #e5e9da; display: flex; align-items: center; justify-content: center; color: #738a70; }
+.retro-destaque > span { display: grid; gap: 2px; min-width: 0; }
+.retro-destaque em, .retro-fatos em { font-style: normal; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #b98b2a; }
+.retro-destaque strong { font-size: 14px; color: #354f3d; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.retro-destaque small { font-size: 12px; color: #766d63; }
+.retro-favorito { border-color: #b98b2a; background: #fbf1dc; }
+.retro-fatos { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px 20px; }
+.retro-fatos p { margin: 0; display: grid; gap: 2px; font-size: 13px; color: #4a4038; }
+.retro-fatos strong { color: #354f3d; }
+.retro-mosaico { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 6px; }
+.retro-mosaico span { display: block; aspect-ratio: 2 / 3; border-radius: 5px; overflow: hidden; }
+.retro-mosaico img, .retro-mosaico .retro-sem-capa { width: 100%; height: 100%; object-fit: cover; }
+@media (max-width: 650px) {
+  .retro { padding: 26px 18px 20px; border-radius: 18px; }
+  .retro-cabecalho h2 { font-size: 26px; }
+  .retro-numeros { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .retro-numeros strong { font-size: 26px; }
+}
