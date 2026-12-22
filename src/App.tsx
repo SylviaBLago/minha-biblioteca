@@ -11,6 +11,7 @@ import ScannerRemoto from './components/ScannerRemoto';
 import SeriesLiterarias, { formatarVolume } from './components/SeriesLiterarias';
 import PainelInicial from './components/PainelInicial';
 import MetasLeitura from './components/MetasLeitura';
+import { PoteLeituras } from './components/ExtrasMetas';
 import FiltrosEstante, { FILTROS_VAZIOS, aplicarFiltros, quantosFiltros, type Filtros } from './components/FiltrosEstante';
 import { leitorIsbnDisponivel } from './components/LeitorIsbn';
 import { escutarIsbnsEscaneados, foiEnviadoNesteAparelho, jaAbriuNesteAparelho, listarIsbnsEscaneados, marcarAbertoNesteAparelho, removerIsbnEscaneado, type IsbnEscaneado } from './services/scannerRemoto';
@@ -598,7 +599,8 @@ export default function App() {
           aoRegistrar={(livro, leituraId) => { const leitura = livro.historico?.find(h => h.id === leituraId); setDiarioSelecionado({ livroId: livro.id, leituraId }); setDiarioPagina(String(leitura?.paginaAtual ?? livro.paginaAtual ?? 0)); setPagina('diario'); }}
           aoAbrir={setDetalhes} aoEscolherLeitura={() => setPagina('descobrir')} />}
         {pagina === 'estatisticas' && <EstatisticasLiterarias livros={livros} />}
-        {pagina === 'metas' && <MetasLeitura livros={livros} usuarioId={modoLocal ? null : usuarioId ?? null} aoAbrir={setDetalhes} />}
+        {pagina === 'descobrir' && !carregandoLivros && <div className="descobrir-pote"><PoteLeituras livros={livros} aoAbrir={setDetalhes} /></div>}
+        {pagina === 'metas' && <MetasLeitura livros={livros} usuarioId={modoLocal ? null : usuarioId ?? null} />}
         {pagina === 'series' && <SeriesLiterarias livros={livros} aoAbrir={setDetalhes} />}
         {pagina === 'diario' && diarioSelecionado && (() => {
           const livro = livros.find(v => v.id === diarioSelecionado.livroId);

@@ -7,10 +7,10 @@ import {
 } from '../services/metasSupabase';
 import { CATALOGO, PACOTE_INICIAL, avaliarDesafio, ehAutomatico, leiturasConcluidas, novoDesafioDoModelo, sortearBingo } from '../services/desafiosCatalogo';
 import { CartelaAlfabeto, CartelaBingo, CartelaCores, CartelaMundo } from './Cartelas';
-import { LeiaSuaEstante, PoteLeituras } from './ExtrasMetas';
+import { LeiaSuaEstante } from './ExtrasMetas';
 import { buscarPaisWikidata, listarPaisesAutores, salvarPaisAutor, type PaisAutor } from '../services/autoresPais';
 
-interface Props { livros: Livro[]; usuarioId: string | null; aoAbrir: (livro: Livro) => void }
+interface Props { livros: Livro[]; usuarioId: string | null }
 
 const numero = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -78,7 +78,7 @@ function CartaoMeta({ tipo, meta, feito, ano, aoSalvar, aoRemover, ocupado, calc
   </div>;
 }
 
-export default function MetasLeitura({ livros, usuarioId, aoAbrir }: Props) {
+export default function MetasLeitura({ livros, usuarioId }: Props) {
   const [ano, setAno] = useState(anoInicial);
   const [metas, setMetas] = useState<Meta[]>([]);
   const [desafios, setDesafios] = useState<Desafio[]>([]);
@@ -281,7 +281,6 @@ export default function MetasLeitura({ livros, usuarioId, aoAbrir }: Props) {
       </section>
 
       <section className="extras-grade" aria-label="Para escolher e acompanhar">
-        <PoteLeituras livros={livros} aoAbrir={aoAbrir} />
         <LeiaSuaEstante livros={livros} />
       </section>
     </>}
