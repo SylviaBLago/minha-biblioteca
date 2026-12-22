@@ -1373,3 +1373,12 @@ button:focus-visible {
 .painel-meta-linha { display: grid; gap: 6px; }
 .painel-meta-mes { text-transform: capitalize; }
 .meta-barra-mes > span { background: #b98b2a; }
+
+/* Comemoração */
+.comemoracao { position: fixed; inset: 0; z-index: 60; pointer-events: none; }
+.confete { position: absolute; inset: 0; overflow: hidden; }
+.confete span { position: absolute; top: -20px; height: 12px; border-radius: 2px; opacity: .9; animation-name: confete-cair; animation-timing-function: cubic-bezier(.25, .6, .5, 1); animation-fill-mode: forwards; }
+@keyframes confete-cair { to { transform: translateY(105vh) rotate(var(--giro)); opacity: .2; } }
+.comemoracao-aviso { position: absolute; left: 50%; bottom: 32px; transform: translateX(-50%); max-width: min(520px, 90vw); padding: 14px 22px; border-radius: 16px; background: #354f3d; color: #fffdf8; font-size: 15px; font-weight: 600; text-align: center; box-shadow: 0 12px 30px rgba(53, 79, 61, .3); animation: aviso-surgir .4s ease-out; }
+@keyframes aviso-surgir { from { opacity: 0; transform: translate(-50%, 14px); } }
+@media (prefers-reduced-motion: reduce) { .confete { display: none; } .comemoracao-aviso { animation: none; } }

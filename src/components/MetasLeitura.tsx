@@ -5,11 +5,12 @@ import {
   adicionarTbr, atualizarConfigDesafio, criarDesafios, listarTbr, removerTbr, desvincularLivro, preencherCasa, listarMetasEDesafios, removerDesafio, removerMeta, salvarMeta, vincularLivro,
   type Desafio, type Meta, type TipoMeta,
 } from '../services/metasSupabase';
-import { CATALOGO, PACOTE_INICIAL, avaliarDesafio, ehAutomatico, leiturasConcluidas, novoDesafioDoModelo, sortearBingo } from '../services/desafiosCatalogo';
+import { CATALOGO, CORES_CAPA, PACOTE_INICIAL, avaliarDesafio, casasManuais, ehAutomatico, leiturasConcluidas, montarAlfabeto, montarBingo, novoDesafioDoModelo, sortearBingo } from '../services/desafiosCatalogo';
+import Comemoracao from './Comemoracao';
 import { CartelaAlfabeto, CartelaBingo, CartelaCores, CartelaMundo } from './Cartelas';
 import { LeiaSuaEstante } from './ExtrasMetas';
 import ListaDoAno from './ListaDoAno';
-import { buscarPaisWikidata, listarPaisesAutores, salvarPaisAutor, type PaisAutor } from '../services/autoresPais';
+import { buscarPaisWikidata, listarPaisesAutores, primeiroAutor, salvarPaisAutor, type PaisAutor } from '../services/autoresPais';
 
 interface Props { livros: Livro[]; usuarioId: string | null }
 
@@ -98,6 +99,8 @@ export default function MetasLeitura({ livros, usuarioId }: Props) {
   const [cartelaAtiva, setCartelaAtiva] = useState<string>('');
   const [paisesAutores, setPaisesAutores] = useState<Map<string, PaisAutor>>(new Map());
   const [tbr, setTbr] = useState<string[]>([]);
+  const [festa, setFesta] = useState<string | null>(null);
+  const encerrarFesta = useCallback(() => setFesta(null), []);
   const [criando, setCriando] = useState<{ formato: string; valor: string | null } | null>(null);
 
   const carregar = useCallback(async () => {
@@ -159,9 +162,43 @@ export default function MetasLeitura({ livros, usuarioId }: Props) {
   const metaLivros = metas.find(m => m.tipo === 'livros');
   const metaPaginas: Meta | undefined = metaLivros && { id: 'calculada', ano, tipo: 'paginas', alvo: Math.max(100, Math.round(metaLivros.alvo * mediaPaginas / 100) * 100) };
 
+  // Conquistas do ano: chave estável de cada coisa completa, com a frase da comemoração.
+  const conquistas = useMemo(() => {
+    const lista: [string, string][] = [];
+    if (metaLivros && feitos.livros >= metaLivros.alvo) lista.push(['meta-livros', `Meta de ${ano} alcançada: ${metaLivros.alvo} livros! 🎉`]);
+    for (const { d, r } of avaliados) if (r.completo) lista.push(['desafio:' + d.id, `Desafio concluído: ${d.titulo} 🎉`]);
+    for (const d of desafios) {
+      if (d.formato === 'alfabeto' && montarAlfabeto(d, livros, ano).every(c => c.livro)) lista.push(['alfabeto:' + d.id, 'Alfabeto completo, de A a Z! 🔤']);
+      if (d.formato === 'bingo') {
+        const b = montarBingo(d, livros, ano);
+        b.linhas.forEach((_, i) => lista.push([`bingo:${d.id}:${i + 1}`, i === 0 ? 'Bingo! Primeira linha completa 🎉' : `Bingo! ${i + 1} linhas completas 🎉`]));
+        if (b.cartelaCheia) lista.push(['bingo-cheio:' + d.id, 'Cartela de bingo cheia! 🏆']);
+      }
+      if (d.formato === 'cores' && CORES_CAPA.every(c => casasManuais(d, livros, ano).some(x => x.chave === c.nome))) lista.push(['cores:' + d.id, 'Arco-íris de capas completo! 🌈']);
+      if (d.formato === 'mundo') {
+        const paises = new Set(doAno.map(r => paisesAutores.get(primeiroAutor(r.livro.autor))?.pais).filter(Boolean));
+        if (paises.size >= d.alvo) lista.push(['mundo:' + d.id, `Volta ao mundo: ${paises.size} países! 🌍`]);
+      }
+    }
+    if (tbr.length && tbr.every(id => doAno.some(r => r.livro.id === id))) lista.push(['tbr', `Lista de ${ano} completa! 📚`]);
+    return lista;
+  }, [metaLivros, feitos.livros, avaliados, desafios, livros, ano, doAno, paisesAutores, tbr]);
+
+  // Comemora uma vez cada conquista nova; as que já existiam na primeira visita do ano entram sem festa.
+  useEffect(() => {
+    if (!usuarioId || carregando) return;
+    const chave = `minha-biblioteca:comemorados:${usuarioId}:${ano}`;
+    let vistos: string[] | null = null;
+    try { const salvo = localStorage.getItem(chave); vistos = salvo ? JSON.parse(salvo) : null; } catch { return; }
+    const novas = vistos ? conquistas.filter(([id]) => !vistos!.includes(id)) : [];
+    try { localStorage.setItem(chave, JSON.stringify([...new Set([...(vistos ?? []), ...conquistas.map(([id]) => id)])])); } catch { /* sem armazenamento: sem festa */ }
+    if (novas.length) setFesta(novas.length === 1 ? novas[0][1] : `${novas[novas.length - 1][1]} (e mais ${novas.length - 1})`);
+  }, [conquistas, usuarioId, ano, carregando]);
+
   if (!usuarioId) return <div className="estatisticas-vazio">As metas e os desafios ficam guardados na sua conta. Entre com a sua conta para usá-los.</div>;
 
   return <div className="metas-pagina">
+    {festa && <Comemoracao mensagem={festa} aoTerminar={encerrarFesta} />}
     <div className="metas-topo">
       <div><span className="subtitulo">METAS E DESAFIOS</span><h3>Seu {ano} de leituras</h3></div>
       <label className="metas-ano"><span>Ano</span>
