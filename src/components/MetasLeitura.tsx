@@ -2,12 +2,13 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Check, ChevronDown, Plus, Target, Trash2, X } from 'lucide-react';
 import type { Livro } from '../types/livro';
 import {
-  atualizarConfigDesafio, criarDesafios, desvincularLivro, preencherCasa, listarMetasEDesafios, removerDesafio, removerMeta, salvarMeta, vincularLivro,
+  adicionarTbr, atualizarConfigDesafio, criarDesafios, listarTbr, removerTbr, desvincularLivro, preencherCasa, listarMetasEDesafios, removerDesafio, removerMeta, salvarMeta, vincularLivro,
   type Desafio, type Meta, type TipoMeta,
 } from '../services/metasSupabase';
 import { CATALOGO, PACOTE_INICIAL, avaliarDesafio, ehAutomatico, leiturasConcluidas, novoDesafioDoModelo, sortearBingo } from '../services/desafiosCatalogo';
 import { CartelaAlfabeto, CartelaBingo, CartelaCores, CartelaMundo } from './Cartelas';
 import { LeiaSuaEstante } from './ExtrasMetas';
+import ListaDoAno from './ListaDoAno';
 import { buscarPaisWikidata, listarPaisesAutores, salvarPaisAutor, type PaisAutor } from '../services/autoresPais';
 
 interface Props { livros: Livro[]; usuarioId: string | null }
@@ -96,11 +97,12 @@ export default function MetasLeitura({ livros, usuarioId }: Props) {
   // Cartela exibida: id do desafio, ou 'nova' para a tela de criação.
   const [cartelaAtiva, setCartelaAtiva] = useState<string>('');
   const [paisesAutores, setPaisesAutores] = useState<Map<string, PaisAutor>>(new Map());
+  const [tbr, setTbr] = useState<string[]>([]);
   const [criando, setCriando] = useState<{ formato: string; valor: string | null } | null>(null);
 
   const carregar = useCallback(async () => {
     if (!usuarioId) return;
-    try { const [r, paises] = await Promise.all([listarMetasEDesafios(usuarioId, ano), listarPaisesAutores(usuarioId)]); setMetas(r.metas); setDesafios(r.desafios); setPaisesAutores(paises); setErro(''); }
+    try { const [r, paises, lista] = await Promise.all([listarMetasEDesafios(usuarioId, ano), listarPaisesAutores(usuarioId), listarTbr(usuarioId, ano)]); setMetas(r.metas); setDesafios(r.desafios); setPaisesAutores(paises); setTbr(lista); setErro(''); }
     catch (e) { setErro(e instanceof Error ? e.message : String(e)); }
     finally { setCarregando(false); }
   }, [usuarioId, ano]);
@@ -177,6 +179,11 @@ export default function MetasLeitura({ livros, usuarioId }: Props) {
             aoSalvar={() => undefined} aoRemover={() => undefined} />
           : <div className="meta-cartao meta-cartao-vazio"><h4>Meta de páginas</h4><p>É calculada sozinha a partir da meta de livros e da média de páginas das suas leituras. Defina a meta de livros para vê-la.</p></div>}
       </section>
+
+      <ListaDoAno livros={livros} ano={ano} ids={tbr} ocupado={ocupado}
+        aoAdicionar={livroId => void executar(() => adicionarTbr(usuarioId, ano, livroId))}
+        aoAdicionarVarios={livroIds => void executar(async () => { for (const livroId of livroIds) await adicionarTbr(usuarioId, ano, livroId); })}
+        aoRemover={livroId => void executar(() => removerTbr(usuarioId, ano, livroId))} />
 
       <section className="desafios-secao" aria-labelledby="titulo-desafios">
         <div className="desafios-cabecalho">

@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { listarTbr } from '../services/metasSupabase';
 import { BookOpen, Dices } from 'lucide-react';
 import { formatosDoLivro, type Livro } from '../types/livro';
 
@@ -10,13 +11,24 @@ const TAMANHOS: Record<Exclude<Tamanho, ''>, [string, (p: number) => boolean]> =
 };
 
 /** Sorteia a próxima leitura entre os livros que você tem e ainda quer ler. */
-export function PoteLeituras({ livros, aoAbrir }: { livros: Livro[]; aoAbrir: (livro: Livro) => void }) {
+export function PoteLeituras({ livros, aoAbrir, usuarioId }: { livros: Livro[]; aoAbrir: (livro: Livro) => void; usuarioId: string | null }) {
+  // Lista do ano em curso (em dezembro, a do ano seguinte, que é a que está sendo planejada).
+  const hoje = new Date();
+  const anoLista = hoje.getMonth() === 11 ? hoje.getFullYear() + 1 : hoje.getFullYear();
+  const [lista, setLista] = useState<string[]>([]);
+  const [soLista, setSoLista] = useState(false);
+  useEffect(() => {
+    if (!usuarioId) return;
+    let ativo = true;
+    listarTbr(usuarioId, anoLista).then(ids => { if (ativo) setLista(ids); }).catch(() => { /* sem lista: o pote usa a estante toda */ });
+    return () => { ativo = false; };
+  }, [usuarioId, anoLista]);
   const [genero, setGenero] = useState('');
   const [tamanho, setTamanho] = useState<Tamanho>('');
   const [sorteado, setSorteado] = useState<Livro | null>(null);
   const pote = useMemo(() => livros.filter(l => l.status === 'quero_ler' && formatosDoLivro(l).length > 0), [livros]);
   const generos = useMemo(() => [...new Set(pote.map(l => l.genero).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR')), [pote]);
-  const elegiveis = pote.filter(l => (!genero || l.genero === genero) && (!tamanho || (l.paginas != null && TAMANHOS[tamanho][1](l.paginas))));
+  const elegiveis = pote.filter(l => (!soLista || lista.includes(l.id)) && (!genero || l.genero === genero) && (!tamanho || (l.paginas != null && TAMANHOS[tamanho][1](l.paginas))));
   const sortear = () => {
     const opcoes = elegiveis.length > 1 && sorteado ? elegiveis.filter(l => l.id !== sorteado.id) : elegiveis;
     setSorteado(opcoes.length ? opcoes[Math.floor(Math.random() * opcoes.length)] : null);
@@ -29,6 +41,7 @@ export function PoteLeituras({ livros, aoAbrir }: { livros: Livro[]; aoAbrir: (l
       <label><span>Tamanho</span><select value={tamanho} onChange={e => setTamanho(e.target.value as Tamanho)}><option value="">Qualquer</option>
         {(Object.keys(TAMANHOS) as Exclude<Tamanho, ''>[]).map(t => <option key={t} value={t}>{TAMANHOS[t][0]}</option>)}</select></label>
     </div>
+    {lista.length > 0 && <label className="pote-so-lista"><input type="checkbox" checked={soLista} onChange={e => { setSoLista(e.target.checked); setSorteado(null); }} /> Sortear só da minha lista de {anoLista}</label>}
     <button type="button" className="botao-primario extra-sortear" onClick={sortear} disabled={!elegiveis.length}><Dices size={17} /> {sorteado ? 'Sortear outro' : 'Sortear'}</button>
     {!elegiveis.length && <small>Nenhum livro com esses filtros.</small>}
     <div aria-live="polite">{sorteado && <button type="button" className="pote-resultado" onClick={() => aoAbrir(sorteado)}>

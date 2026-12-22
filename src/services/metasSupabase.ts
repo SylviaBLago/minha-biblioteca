@@ -96,3 +96,21 @@ export async function preencherCasa(usuarioId: string, desafioId: string, casa: 
   if (erroRemover) falhar('trocar o livro da casa', erroRemover);
   await vincularLivro(usuarioId, desafioId, livroId, casa);
 }
+
+/* ---------- Lista de leituras do ano (TBR anual) ---------- */
+
+export async function listarTbr(usuarioId: string, ano: number): Promise<string[]> {
+  const { data, error } = await supabase.from('tbr_anual').select('livro_id, criado_em').eq('usuario_id', usuarioId).eq('ano', ano).order('criado_em');
+  if (error) falhar('carregar a lista do ano', error);
+  return (data ?? []).map(r => r.livro_id as string);
+}
+
+export async function adicionarTbr(usuarioId: string, ano: number, livroId: string) {
+  const { error } = await supabase.from('tbr_anual').insert({ usuario_id: usuarioId, ano, livro_id: livroId });
+  if (error) falhar('adicionar o livro à lista', error);
+}
+
+export async function removerTbr(usuarioId: string, ano: number, livroId: string) {
+  const { error } = await supabase.from('tbr_anual').delete().eq('usuario_id', usuarioId).eq('ano', ano).eq('livro_id', livroId);
+  if (error) falhar('tirar o livro da lista', error);
+}
