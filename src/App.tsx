@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { BookOpen, LibraryBig, Heart, BookMarked, ChartNoAxesColumn, Sparkles, Plus, Search, LogOut, Download, Pencil, Trash2, Smartphone, Layers } from 'lucide-react';
+import { BookOpen, LibraryBig, Heart, BookMarked, ChartNoAxesColumn, Sparkles, Plus, Search, LogOut, Download, Pencil, Trash2, Smartphone, Layers, Headphones } from 'lucide-react';
 import Login from './components/Login';
 import RecuperarSenha from './components/RecuperarSenha';
 import FormularioLivro from './components/FormularioLivro';
@@ -18,9 +18,9 @@ import { carregarLivros, exportarLivros, novoLivro, salvarLivros } from './servi
 import { cadastrarLivroSupabase, listarLivrosSupabase, CadastroParcialError, editarLivroSupabase, atualizarDadosLivroSupabase, excluirLivroSupabase, salvarLeituraSupabase, atualizarProgressoSupabase, registrarDiarioSupabase, editarAnotacaoSupabase, excluirAnotacaoSupabase, salvarCitacaoSupabase, interpretarCitacao, PREFIXO_CITACAO, editarCitacaoSupabase, excluirCitacaoSupabase } from './services/livrosSupabase';
 import { buscarDuplicatasSupabase, encontrarDuplicatas } from './services/verificarDuplicatas';
 import type { CamposBibliograficos, DadosLivro, Livro, HistoricoLeitura } from './types/livro';
-import { ROTULOS_STATUS, formatosDoLivro } from './types/livro';
+import { ROTULOS_FORMATO, ROTULOS_STATUS, formatosDoLivro } from './types/livro';
 
-type Pagina = 'inicio' | 'fisicos' | 'ebooks' | 'desejos' | 'series' | 'diario' | 'estatisticas' | 'descobrir';
+type Pagina = 'inicio' | 'fisicos' | 'ebooks' | 'audiobooks' | 'desejos' | 'series' | 'diario' | 'estatisticas' | 'descobrir';
 
 export default function App() {
   const [pagina, setPagina] = useState<Pagina>('inicio');
@@ -523,6 +523,7 @@ export default function App() {
     { id: 'inicio', nome: 'Início', icone: BookOpen },
     { id: 'fisicos', nome: 'Biblioteca física', icone: LibraryBig },
     { id: 'ebooks', nome: 'Ebooks', icone: BookMarked },
+    { id: 'audiobooks', nome: 'Audiobooks', icone: Headphones },
     { id: 'desejos', nome: 'Lista de desejos', icone: Heart },
     { id: 'series', nome: 'Séries', icone: Layers },
     { id: 'diario', nome: 'Diário de leitura', icone: BookOpen },
@@ -530,7 +531,7 @@ export default function App() {
     { id: 'descobrir', nome: 'Descobrir', icone: Sparkles },
   ] as const;
   const titulos: Record<Pagina, string> = {
-    inicio: 'Seu cantinho literário', fisicos: 'Biblioteca física', ebooks: 'Biblioteca digital',
+    inicio: 'Seu cantinho literário', fisicos: 'Biblioteca física', ebooks: 'Biblioteca digital', audiobooks: 'Audiobooks',
     desejos: 'Lista de desejos', series: 'Séries', diario: 'Diário de leitura', estatisticas: 'Estatísticas literárias',
     descobrir: 'Descubra sua próxima leitura',
   };
@@ -543,6 +544,7 @@ export default function App() {
     let selecionados = livros;
     if (pagina === 'fisicos') selecionados = livros.filter(l => formatosDoLivro(l).includes('fisico'));
     if (pagina === 'ebooks') selecionados = livros.filter(l => formatosDoLivro(l).includes('ebook'));
+    if (pagina === 'audiobooks') selecionados = livros.filter(l => formatosDoLivro(l).includes('audiobook'));
     if (pagina === 'desejos') selecionados = livros.filter(l => l.desejo);
     if (pagina === 'inicio') selecionados = livros.filter(l => formatosDoLivro(l).length > 0);
     if (pagina === 'diario') selecionados = livros.filter(l => ['lendo', 'concluido', 'pausado', 'abandonado'].includes(l.status));
@@ -725,7 +727,7 @@ export default function App() {
                 <h3>{detalhes.titulo}</h3>
                 <p className="ficha-autor">{detalhes.autor}</p>
                 <dl>
-                  <dt>Exemplares</dt><dd>{formatosDoLivro(detalhes).length ? formatosDoLivro(detalhes).map(f => f === 'fisico' ? 'Físico' : 'Ebook').join(' e ') : 'Ainda não possui'}</dd>
+                  <dt>Exemplares</dt><dd>{formatosDoLivro(detalhes).length ? formatosDoLivro(detalhes).map(f => ROTULOS_FORMATO[f]).join(', ').replace(/, ([^,]*)$/, ' e $1') : 'Ainda não possui'}</dd>
                   <dt>Status</dt><dd>{ROTULOS_STATUS[detalhes.status]}</dd>
                   {detalhes.serieNome && <><dt>Série</dt><dd>{detalhes.serieNome}{detalhes.volume != null ? ' · volume ' + formatarVolume(detalhes.volume) : ''}
                     {(() => {

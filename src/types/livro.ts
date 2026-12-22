@@ -1,4 +1,8 @@
-export type FormatoLivro = 'fisico' | 'ebook';
+export type FormatoLivro = 'fisico' | 'ebook' | 'audiobook';
+
+export const FORMATOS: FormatoLivro[] = ['fisico', 'ebook', 'audiobook'];
+export const ROTULOS_FORMATO: Record<FormatoLivro, string> = { fisico: 'Físico', ebook: 'Ebook', audiobook: 'Audiobook' };
+export const ehFormato = (valor: unknown): valor is FormatoLivro => FORMATOS.includes(valor as FormatoLivro);
 export type StatusLivro = 'quero_ler' | 'lendo' | 'concluido' | 'pausado' | 'abandonado';
 
 export interface AtualizacaoProgresso { id: string; pagina: number; criadoEm: string; texto?: string; contemSpoiler?: boolean; }

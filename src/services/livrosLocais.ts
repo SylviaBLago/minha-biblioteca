@@ -1,4 +1,5 @@
 import type { DadosLivro, Livro } from '../types/livro';
+import { ehFormato } from '../types/livro';
 
 const CHAVE = 'minha_biblioteca_livros_v1';
 
@@ -12,7 +13,7 @@ export function carregarLivros(): Livro[] {
       typeof item === 'object' && item !== null &&
       typeof item.id === 'string' && typeof item.titulo === 'string' &&
       typeof item.autor === 'string' &&
-      (item.formato === 'fisico' || item.formato === 'ebook')
+      ehFormato(item.formato)
     );
   } catch (erro) {
     console.error('Não foi possível ler os livros locais:', erro);

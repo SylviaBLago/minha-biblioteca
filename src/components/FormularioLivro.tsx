@@ -4,8 +4,8 @@ import LeitorIsbn, { leitorIsbnDisponivel } from './LeitorIsbn';
 import MesclarLivro from './MesclarLivro';
 import { buscarCapaPorIsbn, buscarLivrosInternet, classificarBusca, type LivroEncontrado } from '../services/buscaLivros';
 import { encontrarDuplicatas, numeroDoVolume } from '../services/verificarDuplicatas';
-import type { CamposBibliograficos, DadosLivro, Livro, FormatoLivro, StatusLivro } from '../types/livro';
-import { ROTULOS_STATUS, formatosDoLivro } from '../types/livro';
+import type { CamposBibliograficos, DadosLivro, Livro, StatusLivro } from '../types/livro';
+import { FORMATOS, ROTULOS_FORMATO, ROTULOS_STATUS, formatosDoLivro } from '../types/livro';
 
 interface Props {
   livro?: Livro | null;
@@ -286,7 +286,7 @@ export default function FormularioLivro({ livro, livros = [], aoSalvar, aoMescla
             <div className="campo-livro"><label htmlFor="livro-paginas">Páginas</label><input id="livro-paginas" type="number" min="1" max="100000" value={dados.paginas ?? ''} onChange={(e) => atualizar('paginas', e.target.value === '' ? null : Number(e.target.value))} /></div>
             <div className="campo-livro" role="group" aria-labelledby="rotulo-exemplares"><span id="rotulo-exemplares" className="rotulo-grupo">Exemplares que possuo</span>
               <div className="formulario-opcoes formulario-posse">
-                {(['fisico', 'ebook'] as FormatoLivro[]).map(formato => {
+                {FORMATOS.map(formato => {
                   const marcado = (dados.formatos ?? []).includes(formato);
                   return <label key={formato}><input type="checkbox" checked={marcado}
                     onChange={e => {
@@ -295,7 +295,7 @@ export default function FormularioLivro({ livro, livros = [], aoSalvar, aoMescla
                         : (dados.formatos ?? []).filter(f => f !== formato);
                       setDados(atual => ({ ...atual, formatos, possui: formatos.length > 0, formato: formatos[0] ?? 'fisico', desejo: formatos.length > 0 ? false : atual.desejo }));
                     }} />
-                    {formato === 'fisico' ? 'Livro físico' : 'Ebook'}
+                    {formato === 'fisico' ? 'Livro físico' : ROTULOS_FORMATO[formato]}
                   </label>;
                 })}
               </div>
