@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { BookOpen, Shuffle, Trash2, X } from 'lucide-react';
 import type { Livro } from '../types/livro';
 import type { Desafio } from '../services/metasSupabase';
+import MapaMundo from './MapaMundo';
 import { CORES_CAPA, PAISES, casasManuais, leiturasConcluidas, montarAlfabeto, montarBingo } from '../services/desafiosCatalogo';
 
 interface Comum {
@@ -148,6 +149,7 @@ export function CartelaMundo({ desafio, livros, ano, ocupado, aoPreencher, aoLim
       resumo={`${casas.length} de ${desafio.alvo} países · um livro por país, de autor ou ambientado nele`}
       extra={!aberto && <button type="button" className="botao-secundario cartela-embaralhar" onClick={() => setAberto(true)}>+ País</button>} />
     <div className="meta-barra desafio-barra" role="progressbar" aria-valuemin={0} aria-valuemax={desafio.alvo} aria-valuenow={Math.min(casas.length, desafio.alvo)} aria-label={desafio.titulo}><span style={{ width: `${Math.min(100, 100 * casas.length / desafio.alvo)}%` }} /></div>
+    <MapaMundo marcados={casas.map(c => ({ pais: c.chave, livro: c.livro!.titulo }))} />
     {casas.length > 0 && <ul className="mundo-lista">{casas.map(c => <li key={c.chave}>
       <span className="mundo-pais">{c.chave}</span><span className="mundo-livro">{c.livro!.titulo}</span>
       <button type="button" disabled={ocupado} onClick={() => aoLimpar(c.vinculoId!)} aria-label={`Tirar ${c.chave}`}><X size={13} /></button>

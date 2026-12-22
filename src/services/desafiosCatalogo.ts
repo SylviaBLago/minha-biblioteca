@@ -243,11 +243,7 @@ export const CORES_CAPA: { nome: string; cor: string }[] = [
   { nome: 'Rosa', cor: '#d98aa6' }, { nome: 'Preto', cor: '#2e2a27' }, { nome: 'Branco', cor: '#f6f2ea' }, { nome: 'Marrom', cor: '#7a5638' },
 ];
 
-export const PAISES = ['Brasil', 'Portugal', 'Angola', 'Moçambique', 'Cabo Verde', 'Argentina', 'Chile', 'Colômbia', 'México', 'Peru', 'Uruguai', 'Cuba',
-  'Estados Unidos', 'Canadá', 'Reino Unido', 'Irlanda', 'França', 'Espanha', 'Itália', 'Alemanha', 'Áustria', 'Suíça', 'Bélgica', 'Holanda',
-  'Suécia', 'Noruega', 'Dinamarca', 'Finlândia', 'Islândia', 'Polônia', 'Rússia', 'Ucrânia', 'Grécia', 'Turquia', 'República Tcheca', 'Hungria',
-  'Israel', 'Líbano', 'Irã', 'Egito', 'Marrocos', 'Nigéria', 'Gana', 'Quênia', 'África do Sul', 'Etiópia', 'Índia', 'Paquistão', 'China',
-  'Japão', 'Coreia do Sul', 'Vietnã', 'Tailândia', 'Indonésia', 'Filipinas', 'Austrália', 'Nova Zelândia'];
+export { PAISES } from './paises';
 
 /** Casas vinculadas à mão (cores e países), só com livros lidos no ano. */
 export function casasManuais(d: Desafio, livros: Livro[], ano: number): Casa[] {
