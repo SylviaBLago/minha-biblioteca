@@ -1254,3 +1254,19 @@ button:focus-visible {
 .pote-resultado strong { font-size: 15px; color: #354f3d; }
 .pote-resultado small { font-size: 12px; color: #766d63; }
 .pote-resultado em { font-size: 12px; font-style: normal; font-weight: 600; color: #738a70; }
+
+/* Metas: desafios recolhíveis e abas das cartelas */
+.desafios-botoes { display: flex; gap: 8px; flex-wrap: wrap; }
+.desafios-alternar { display: inline-flex; align-items: center; gap: 6px; }
+.desafios-alternar svg { transition: transform .2s; }
+.desafios-alternar svg.girado { transform: rotate(180deg); }
+.desafios-geral { display: grid; gap: 7px; width: 100%; padding: 14px 16px; border: 1px solid #e6dfd5; border-radius: 14px; background: #faf8f4; text-align: left; font: inherit; cursor: pointer; }
+.desafios-geral:hover { background: #f5ede3; }
+.desafios-geral small { font-size: 12px; color: #766d63; }
+.cartelas-abas { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; border-bottom: 1px solid #e6dfd5; }
+.cartela-aba { flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 9px 14px; border: 1px solid transparent; border-bottom: 0; border-radius: 12px 12px 0 0; background: transparent; color: #766d63; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.cartela-aba:hover { color: #354f3d; background: #f5ede3; }
+.cartela-aba.ativa { background: #faf8f4; border-color: #e6dfd5; color: #354f3d; margin-bottom: -1px; }
+.cartela-aba-nova { color: #8a5a2b; }
+.cartela-aba:focus-visible { outline: 3px solid #b98b2a; outline-offset: -3px; }
+.cartelas-criar p { margin: 0; font-size: 13px; color: #766d63; }

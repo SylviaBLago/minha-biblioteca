@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Check, Plus, Target, Trash2, X } from 'lucide-react';
+import { Check, ChevronDown, Plus, Target, Trash2, X } from 'lucide-react';
 import type { Livro } from '../types/livro';
 import {
   atualizarConfigDesafio, criarDesafios, desvincularLivro, preencherCasa, listarMetasEDesafios, removerDesafio, removerMeta, salvarMeta, vincularLivro,
@@ -89,6 +89,12 @@ export default function MetasLeitura({ livros, usuarioId, aoAbrir }: Props) {
   const [vinculando, setVinculando] = useState<string | null>(null);
   const [livroEscolhido, setLivroEscolhido] = useState('');
   const [removendo, setRemovendo] = useState<string | null>(null);
+  // Desafios recolhidos mostram só a barra geral; a escolha fica guardada neste navegador.
+  const [desafiosAbertos, setDesafiosAbertos] = useState(() => { try { return localStorage.getItem('minha-biblioteca:desafios-abertos') === '1'; } catch { return false; } });
+  const alternarDesafios = () => setDesafiosAbertos(v => { try { localStorage.setItem('minha-biblioteca:desafios-abertos', v ? '0' : '1'); } catch { /* armazenamento indisponível */ } return !v; });
+  // Cartela exibida: id do desafio, ou 'nova' para a tela de criação.
+  const [cartelaAtiva, setCartelaAtiva] = useState<string>('');
+  const [criando, setCriando] = useState<{ formato: string; valor: string | null } | null>(null);
 
   const carregar = useCallback(async () => {
     if (!usuarioId) return;
@@ -114,6 +120,21 @@ export default function MetasLeitura({ livros, usuarioId, aoAbrir }: Props) {
   }, [ano]);
   const avaliados = useMemo(() => desafios.filter(d => d.formato === 'lista').map(d => ({ d, r: avaliarDesafio(d, livros, ano) })), [desafios, livros, ano]);
   const concluidos = avaliados.filter(a => a.r.completo).length;
+  const somaFeitos = avaliados.reduce((s, a) => s + a.r.feitos, 0), somaAlvos = avaliados.reduce((s, a) => s + a.r.alvo, 0);
+  const cartelas = desafios.filter(d => d.formato !== 'lista');
+  const nomeAba = (d: Desafio) => d.formato === 'alfabeto' ? `Alfabeto (${d.valor === 'autor' ? 'autores' : 'títulos'})` : d.formato === 'bingo' ? 'Bingo' : d.formato === 'cores' ? 'Cores' : 'Volta ao mundo';
+  // Abre a cartela recém-criada; sem escolha válida, mostra a primeira (ou a criação, se não houver nenhuma).
+  useEffect(() => {
+    if (criando) {
+      const nova = cartelas.find(d => d.formato === criando.formato && (criando.valor === null || d.valor === criando.valor));
+      if (nova) { setCartelaAtiva(nova.id); setCriando(null); return; }
+    }
+    if (cartelaAtiva !== 'nova' && !cartelas.some(d => d.id === cartelaAtiva)) setCartelaAtiva(cartelas[0]?.id ?? 'nova');
+  }, [cartelas, cartelaAtiva, criando]);
+  const criarCartela = (novo: Parameters<typeof criarDesafios>[1][number]) => {
+    setCriando({ formato: novo.formato, valor: novo.formato === 'alfabeto' ? novo.valor : null });
+    void executar(() => criarDesafios(usuarioId!, [novo]));
+  };
   const modelosUsados = new Set(desafios.map(d => d.modelo));
   const lidosDoAno = useMemo(() => [...new Map(doAno.map(x => [x.livro.id, x.livro])).values()].sort((a, b) => a.titulo.localeCompare(b.titulo, 'pt-BR')), [doAno]);
   // Meta de páginas calculada: meta de livros × média de páginas das suas leituras concluídas.
@@ -148,8 +169,16 @@ export default function MetasLeitura({ livros, usuarioId, aoAbrir }: Props) {
       <section className="desafios-secao" aria-labelledby="titulo-desafios">
         <div className="desafios-cabecalho">
           <div><h4 id="titulo-desafios">Desafios</h4>{avaliados.length > 0 && <p>{concluidos} de {avaliados.length} concluídos</p>}</div>
-          {avaliados.length > 0 && <button type="button" className="botao-secundario" aria-expanded={catalogoAberto} onClick={() => setCatalogoAberto(v => !v)}><Plus size={16} /> Adicionar desafio</button>}
+          {avaliados.length > 0 && <div className="desafios-botoes">
+            {desafiosAbertos && <button type="button" className="botao-secundario" aria-expanded={catalogoAberto} onClick={() => setCatalogoAberto(v => !v)}><Plus size={16} /> Adicionar desafio</button>}
+            <button type="button" className="botao-secundario desafios-alternar" aria-expanded={desafiosAbertos} aria-controls="lista-desafios" onClick={alternarDesafios}>
+              {desafiosAbertos ? 'Ocultar' : 'Mostrar desafios'} <ChevronDown size={16} className={desafiosAbertos ? 'girado' : ''} /></button>
+          </div>}
         </div>
+        {avaliados.length > 0 && <button type="button" className="desafios-geral" onClick={alternarDesafios} aria-label={`Progresso geral dos desafios: ${Math.round(100 * somaFeitos / Math.max(1, somaAlvos))}%. ${desafiosAbertos ? 'Ocultar' : 'Mostrar'} desafios`}>
+          <span className="meta-barra" aria-hidden="true"><span style={{ width: `${100 * somaFeitos / Math.max(1, somaAlvos)}%` }} /></span>
+          <small>{Math.round(100 * somaFeitos / Math.max(1, somaAlvos))}% do caminho · {somaFeitos} de {somaAlvos} passos</small>
+        </button>}
 
         {avaliados.length === 0 && <div className="painel-vazio desafios-vazio">
           <div><p><strong>Comece com um pacote de 12 desafios</strong></p><p>Uma mistura de desafios que o app confere sozinho e outros que você marca. Dá para tirar ou trocar depois.</p></div>
@@ -160,7 +189,7 @@ export default function MetasLeitura({ livros, usuarioId, aoAbrir }: Props) {
           </div>
         </div>}
 
-        {catalogoAberto && <div className="desafios-catalogo">
+        {(desafiosAbertos || avaliados.length === 0) && catalogoAberto && <div className="desafios-catalogo">
           <p className="desafios-catalogo-titulo">Catálogo <button type="button" className="ficha-acao-suave" onClick={() => setCatalogoAberto(false)} aria-label="Fechar catálogo"><X size={15} /></button></p>
           <ul>{CATALOGO.filter(m => !modelosUsados.has(m.modelo)).map(m => <li key={m.modelo}>
             <span>{m.titulo}<small>{m.criterio === 'manual' ? 'Você marca' : 'Automático'}</small></span>
@@ -175,7 +204,7 @@ export default function MetasLeitura({ livros, usuarioId, aoAbrir }: Props) {
           </form>
         </div>}
 
-        <div className="desafios-grade">{avaliados.map(({ d, r }) => <article key={d.id} className={'desafio-cartao' + (r.completo ? ' desafio-completo' : '')}>
+        {desafiosAbertos && <div className="desafios-grade" id="lista-desafios">{avaliados.map(({ d, r }) => <article key={d.id} className={'desafio-cartao' + (r.completo ? ' desafio-completo' : '')}>
           <div className="desafio-topo">
             <span className="desafio-selo">{r.completo ? <><Check size={13} /> Concluído</> : ehAutomatico(d) ? 'Automático' : 'Você marca'}</span>
             {removendo === d.id
@@ -200,26 +229,31 @@ export default function MetasLeitura({ livros, usuarioId, aoAbrir }: Props) {
               <button type="button" className="botao-secundario" onClick={() => setVinculando(null)}>Cancelar</button>
             </form>
             : !r.completo && <button type="button" className="botao-secundario desafio-vincular-botao" onClick={() => { setVinculando(d.id); setLivroEscolhido(''); }}><Plus size={14} /> Vincular livro</button>)}
-        </article>)}</div>
+        </article>)}</div>}
       </section>
 
       <section className="desafios-secao" aria-labelledby="titulo-cartelas">
         <div className="desafios-cabecalho">
           <div><h4 id="titulo-cartelas">Cartelas</h4><p>Cada casa recebe um livro lido no ano, e cada livro vale uma casa só.</p></div>
-          <div className="cartelas-criar">
-            {(['titulo', 'autor'] as const).filter(base => !desafios.some(d => d.formato === 'alfabeto' && d.valor === base)).map(base =>
-              <button key={base} type="button" className="botao-secundario" disabled={ocupado} onClick={() => void executar(() => criarDesafios(usuarioId, [{
-                ano, formato: 'alfabeto', modelo: 'alfabeto-' + base, titulo: base === 'titulo' ? 'Alfabeto literário — títulos' : 'Alfabeto literário — autores',
-                criterio: 'alfabeto', valor: base, alvo: 26, config: {} }]))}><Plus size={14} /> Alfabeto por {base === 'titulo' ? 'título' : 'autor'}</button>)}
-            {!desafios.some(d => d.formato === 'bingo') && <button type="button" className="botao-secundario" disabled={ocupado} onClick={() => void executar(() => criarDesafios(usuarioId, [{
-              ano, formato: 'bingo', modelo: 'bingo', titulo: `Bingo literário ${ano}`, criterio: 'bingo', valor: null, alvo: 25, config: { temas: sortearBingo() } }]))}><Plus size={14} /> Bingo literário</button>}
-            {!desafios.some(d => d.formato === 'cores') && <button type="button" className="botao-secundario" disabled={ocupado} onClick={() => void executar(() => criarDesafios(usuarioId, [{
-              ano, formato: 'cores', modelo: 'cores', titulo: 'Arco-íris de capas', criterio: 'cores', valor: null, alvo: 10, config: {} }]))}><Plus size={14} /> Cores</button>}
-            {!desafios.some(d => d.formato === 'mundo') && <button type="button" className="botao-secundario" disabled={ocupado} onClick={() => void executar(() => criarDesafios(usuarioId, [{
-              ano, formato: 'mundo', modelo: 'mundo', titulo: 'Volta ao mundo', criterio: 'mundo', valor: null, alvo: 10, config: {} }]))}><Plus size={14} /> Volta ao mundo</button>}
-          </div>
         </div>
-        {desafios.filter(d => d.formato !== 'lista').map(d => {
+        <div className="cartelas-abas" role="tablist" aria-label="Cartelas">
+          {cartelas.map(d => <button key={d.id} type="button" role="tab" aria-selected={cartelaAtiva === d.id} className={'cartela-aba' + (cartelaAtiva === d.id ? ' ativa' : '')} onClick={() => setCartelaAtiva(d.id)}>{nomeAba(d)}</button>)}
+          <button type="button" role="tab" aria-selected={cartelaAtiva === 'nova'} className={'cartela-aba cartela-aba-nova' + (cartelaAtiva === 'nova' ? ' ativa' : '')} onClick={() => setCartelaAtiva('nova')}><Plus size={14} /> Nova cartela</button>
+        </div>
+        {cartelaAtiva === 'nova' && <div className="cartelas-criar" role="tabpanel">
+          {(['titulo', 'autor'] as const).filter(base => !desafios.some(d => d.formato === 'alfabeto' && d.valor === base)).map(base =>
+            <button key={base} type="button" className="botao-secundario" disabled={ocupado} onClick={() => criarCartela({
+              ano, formato: 'alfabeto', modelo: 'alfabeto-' + base, titulo: base === 'titulo' ? 'Alfabeto literário — títulos' : 'Alfabeto literário — autores',
+              criterio: 'alfabeto', valor: base, alvo: 26, config: {} })}><Plus size={14} /> Alfabeto por {base === 'titulo' ? 'título' : 'autor'}</button>)}
+          {!desafios.some(d => d.formato === 'bingo') && <button type="button" className="botao-secundario" disabled={ocupado} onClick={() => criarCartela({
+            ano, formato: 'bingo', modelo: 'bingo', titulo: `Bingo literário ${ano}`, criterio: 'bingo', valor: null, alvo: 25, config: { temas: sortearBingo() } })}><Plus size={14} /> Bingo literário</button>}
+          {!desafios.some(d => d.formato === 'cores') && <button type="button" className="botao-secundario" disabled={ocupado} onClick={() => criarCartela({
+            ano, formato: 'cores', modelo: 'cores', titulo: 'Arco-íris de capas', criterio: 'cores', valor: null, alvo: 10, config: {} })}><Plus size={14} /> Cores</button>}
+          {!desafios.some(d => d.formato === 'mundo') && <button type="button" className="botao-secundario" disabled={ocupado} onClick={() => criarCartela({
+            ano, formato: 'mundo', modelo: 'mundo', titulo: 'Volta ao mundo', criterio: 'mundo', valor: null, alvo: 10, config: {} })}><Plus size={14} /> Volta ao mundo</button>}
+          {cartelas.length === 5 && <p>Você já criou todas as cartelas deste ano.</p>}
+        </div>}
+        {cartelas.filter(d => d.id === cartelaAtiva).map(d => {
           const comum = { desafio: d, livros, ano, ocupado,
             aoPreencher: (casa: string, livroId: string) => void executar(() => preencherCasa(usuarioId, d.id, casa, livroId)),
             aoLimpar: (vinculoId: string) => void executar(() => desvincularLivro(usuarioId, vinculoId)),
