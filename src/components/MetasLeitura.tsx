@@ -8,6 +8,7 @@ import {
 import { CATALOGO, PACOTE_INICIAL, avaliarDesafio, ehAutomatico, leiturasConcluidas, novoDesafioDoModelo, sortearBingo } from '../services/desafiosCatalogo';
 import { CartelaAlfabeto, CartelaBingo, CartelaCores, CartelaMundo } from './Cartelas';
 import { LeiaSuaEstante, PoteLeituras } from './ExtrasMetas';
+import { buscarPaisWikidata, listarPaisesAutores, salvarPaisAutor, type PaisAutor } from '../services/autoresPais';
 
 interface Props { livros: Livro[]; usuarioId: string | null; aoAbrir: (livro: Livro) => void }
 
@@ -94,15 +95,26 @@ export default function MetasLeitura({ livros, usuarioId, aoAbrir }: Props) {
   const alternarDesafios = () => setDesafiosAbertos(v => { try { localStorage.setItem('minha-biblioteca:desafios-abertos', v ? '0' : '1'); } catch { /* armazenamento indisponível */ } return !v; });
   // Cartela exibida: id do desafio, ou 'nova' para a tela de criação.
   const [cartelaAtiva, setCartelaAtiva] = useState<string>('');
+  const [paisesAutores, setPaisesAutores] = useState<Map<string, PaisAutor>>(new Map());
   const [criando, setCriando] = useState<{ formato: string; valor: string | null } | null>(null);
 
   const carregar = useCallback(async () => {
     if (!usuarioId) return;
-    try { const r = await listarMetasEDesafios(usuarioId, ano); setMetas(r.metas); setDesafios(r.desafios); setErro(''); }
+    try { const [r, paises] = await Promise.all([listarMetasEDesafios(usuarioId, ano), listarPaisesAutores(usuarioId)]); setMetas(r.metas); setDesafios(r.desafios); setPaisesAutores(paises); setErro(''); }
     catch (e) { setErro(e instanceof Error ? e.message : String(e)); }
     finally { setCarregando(false); }
   }, [usuarioId, ano]);
   useEffect(() => { setCarregando(true); void carregar(); }, [carregar]);
+
+  // Consulta o Wikidata para um autor novo e guarda o resultado (mesmo sem país, para não repetir a consulta).
+  const consultarPais = useCallback(async (autor: string) => {
+    if (!usuarioId) return;
+    try {
+      const pais = await buscarPaisWikidata(autor);
+      await salvarPaisAutor(usuarioId, autor, pais, 'wikidata');
+      setPaisesAutores(await listarPaisesAutores(usuarioId));
+    } catch { /* Wikidata fora do ar: o autor fica para informar à mão */ }
+  }, [usuarioId]);
 
   const executar = async (acao: () => Promise<void>) => {
     if (!usuarioId || ocupado) return;
@@ -259,7 +271,9 @@ export default function MetasLeitura({ livros, usuarioId, aoAbrir }: Props) {
             aoLimpar: (vinculoId: string) => void executar(() => desvincularLivro(usuarioId, vinculoId)),
             aoRemover: () => void executar(() => removerDesafio(usuarioId, d.id)) };
           if (d.formato === 'cores') return <CartelaCores key={d.id} {...comum} />;
-          if (d.formato === 'mundo') return <CartelaMundo key={d.id} {...comum} />;
+          if (d.formato === 'mundo') return <CartelaMundo key={d.id} desafio={d} livros={livros} ano={ano} ocupado={ocupado} aoRemover={comum.aoRemover}
+            paisesAutores={paisesAutores} aoConsultar={consultarPais}
+            aoDefinirPais={(autor, pais) => void executar(() => salvarPaisAutor(usuarioId, autor, pais, 'manual'))} />;
           return d.formato === 'alfabeto'
             ? <CartelaAlfabeto key={d.id} {...comum} />
             : <CartelaBingo key={d.id} {...comum} aoEmbaralhar={() => void executar(() => atualizarConfigDesafio(usuarioId, d.id, { ...d.config, temas: sortearBingo() }))} />;

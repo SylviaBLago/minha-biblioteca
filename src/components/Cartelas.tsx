@@ -1,8 +1,9 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { BookOpen, Shuffle, Trash2, X } from 'lucide-react';
 import type { Livro } from '../types/livro';
 import type { Desafio } from '../services/metasSupabase';
 import MapaMundo from './MapaMundo';
+import { primeiroAutor, type PaisAutor } from '../services/autoresPais';
 import { CORES_CAPA, PAISES, casasManuais, leiturasConcluidas, montarAlfabeto, montarBingo } from '../services/desafiosCatalogo';
 
 interface Comum {
@@ -134,34 +135,70 @@ export function CartelaCores({ desafio, livros, ano, ocupado, aoPreencher, aoLim
   </section>;
 }
 
-export function CartelaMundo({ desafio, livros, ano, ocupado, aoPreencher, aoLimpar, aoRemover }: Comum) {
-  const [pais, setPais] = useState('');
-  const [livroId, setLivroId] = useState('');
-  const [aberto, setAberto] = useState(false);
-  const casas = useMemo(() => casasManuais(desafio, livros, ano).sort((a, b) => a.chave.localeCompare(b.chave, 'pt-BR')), [desafio, livros, ano]);
-  const emUso = new Set(casas.map(c => c.livro!.id));
-  const doAno = useMemo(() => [...new Map(leiturasConcluidas(livros).filter(r => r.leitura.dataFim!.startsWith(String(ano))).map(r => [r.livro.id, r.livro])).values()]
-    .filter(l => !emUso.has(l.id)).sort((a, b) => a.titulo.localeCompare(b.titulo, 'pt-BR')), [livros, ano, casas]);
-  const nomePais = pais.trim().replace(/\s+/g, ' ');
-  const repetido = casas.some(c => c.chave.toLocaleLowerCase('pt-BR') === nomePais.toLocaleLowerCase('pt-BR'));
+export function CartelaMundo({ desafio, livros, ano, ocupado, aoRemover, paisesAutores, aoDefinirPais, aoConsultar }: Pick<Comum, 'desafio' | 'livros' | 'ano' | 'ocupado' | 'aoRemover'> & {
+  paisesAutores: Map<string, PaisAutor>;
+  aoDefinirPais: (autor: string, pais: string | null) => void;
+  aoConsultar: (autor: string) => Promise<void>;
+}) {
+  const [editando, setEditando] = useState<string | null>(null);
+  const [valor, setValor] = useState('');
+  const [consultando, setConsultando] = useState<string | null>(null);
+  const consultadosRef = useRef(new Set<string>());
+
+  const leituras = useMemo(() => leiturasConcluidas(livros).filter(r => r.leitura.dataFim!.startsWith(String(ano)))
+    .sort((a, b) => a.leitura.dataFim!.localeCompare(b.leitura.dataFim!)), [livros, ano]);
+  const autores = useMemo(() => {
+    const porAutor = new Map<string, Livro[]>();
+    for (const { livro } of leituras) {
+      const autor = primeiroAutor(livro.autor);
+      if (!porAutor.get(autor)?.some(l => l.id === livro.id)) porAutor.set(autor, [...(porAutor.get(autor) ?? []), livro]);
+    }
+    return [...porAutor].map(([autor, lista]) => ({ autor, livros: lista, registro: paisesAutores.get(autor) }));
+  }, [leituras, paisesAutores]);
+  const porPais = useMemo(() => {
+    const mapa = new Map<string, Livro[]>();
+    for (const a of autores) if (a.registro?.pais) mapa.set(a.registro.pais, [...(mapa.get(a.registro.pais) ?? []), ...a.livros]);
+    return [...mapa].sort((x, y) => x[0].localeCompare(y[0], 'pt-BR'));
+  }, [autores]);
+
+  // Autores novos (sem registro) são consultados no Wikidata, um de cada vez.
+  useEffect(() => {
+    const pendente = autores.find(a => !a.registro && !consultadosRef.current.has(a.autor));
+    if (!pendente || consultando) return;
+    consultadosRef.current.add(pendente.autor);
+    setConsultando(pendente.autor);
+    aoConsultar(pendente.autor).finally(() => setConsultando(null));
+  }, [autores, consultando, aoConsultar]);
+
+  const semPais = autores.filter(a => a.registro && !a.registro.pais);
+  const paises = porPais.length;
   return <section className="cartela">
     <CabecalhoCartela titulo={desafio.titulo} ocupado={ocupado} aoRemover={aoRemover}
-      resumo={`${casas.length} de ${desafio.alvo} países · um livro por país, de autor ou ambientado nele`}
-      extra={!aberto && <button type="button" className="botao-secundario cartela-embaralhar" onClick={() => setAberto(true)}>+ País</button>} />
-    <div className="meta-barra desafio-barra" role="progressbar" aria-valuemin={0} aria-valuemax={desafio.alvo} aria-valuenow={Math.min(casas.length, desafio.alvo)} aria-label={desafio.titulo}><span style={{ width: `${Math.min(100, 100 * casas.length / desafio.alvo)}%` }} /></div>
-    <MapaMundo marcados={casas.map(c => ({ pais: c.chave, livro: c.livro!.titulo }))} />
-    {casas.length > 0 && <ul className="mundo-lista">{casas.map(c => <li key={c.chave}>
-      <span className="mundo-pais">{c.chave}</span><span className="mundo-livro">{c.livro!.titulo}</span>
-      <button type="button" disabled={ocupado} onClick={() => aoLimpar(c.vinculoId!)} aria-label={`Tirar ${c.chave}`}><X size={13} /></button>
+      resumo={`${paises} de ${desafio.alvo} países · pelo país do autor de cada livro lido em ${ano}`} />
+    <div className="meta-barra desafio-barra" role="progressbar" aria-valuemin={0} aria-valuemax={desafio.alvo} aria-valuenow={Math.min(paises, desafio.alvo)} aria-label={desafio.titulo}><span style={{ width: `${Math.min(100, 100 * paises / desafio.alvo)}%` }} /></div>
+    <MapaMundo marcados={porPais.map(([pais, lista]) => ({ pais, livro: lista.map(l => l.titulo).join(', ') }))} />
+    {porPais.length > 0 && <ul className="mundo-lista">{porPais.map(([pais, lista]) => <li key={pais}>
+      <span className="mundo-pais">{pais}</span><span className="mundo-livro" title={lista.map(l => l.titulo).join(', ')}>{lista.map(l => l.titulo).join(', ')}</span>
     </li>)}</ul>}
-    {aberto && <form className="cartela-painel mundo-form" onSubmit={e => { e.preventDefault(); if (!nomePais || repetido || !livroId) return; aoPreencher(nomePais, livroId); setPais(''); setLivroId(''); setAberto(false); }}>
-      <label><span>País</span><input list="paises-lista" maxLength={60} value={pais} onChange={e => setPais(e.target.value)} placeholder="Ex.: Japão" required autoFocus />
-        <datalist id="paises-lista">{PAISES.map(p => <option key={p} value={p} />)}</datalist></label>
-      {repetido && <small className="metas-aviso">Esse país já está na lista.</small>}
-      <label><span>Livro lido em {ano}</span><select value={livroId} onChange={e => setLivroId(e.target.value)} required>
-        <option value="">Escolha o livro…</option>{doAno.map(l => <option key={l.id} value={l.id}>{l.titulo} — {l.autor}</option>)}</select></label>
-      {doAno.length === 0 && <small className="metas-aviso">Nenhum livro disponível: só valem livros concluídos em {ano}, e cada um em um país só.</small>}
-      <div><button type="submit" className="botao-primario" disabled={ocupado || repetido}>Adicionar</button><button type="button" className="botao-secundario" onClick={() => setAberto(false)}>Cancelar</button></div>
-    </form>}
+    {consultando && <small className="mundo-consultando">Procurando o país de {consultando}…</small>}
+    {semPais.length > 0 && <small className="metas-aviso">Sem país: {semPais.map(a => a.autor).join(', ')}. Informe abaixo.</small>}
+    {autores.length > 0 && <details className="mundo-autores" open={semPais.length > 0 || undefined}>
+      <summary>Autores lidos em {ano} e seus países ({autores.length})</summary>
+      <ul>{autores.map(a => <li key={a.autor}>
+        <span className="mundo-autor">{a.autor}</span>
+        {editando === a.autor
+          ? <form onSubmit={e => { e.preventDefault(); aoDefinirPais(a.autor, valor.trim() || null); setEditando(null); }}>
+            <input list="paises-lista" maxLength={60} value={valor} onChange={e => setValor(e.target.value)} placeholder="País" aria-label={`País de ${a.autor}`} autoFocus />
+            <button type="submit" className="botao-primario" disabled={ocupado}>Salvar</button>
+            <button type="button" className="botao-secundario" onClick={() => setEditando(null)}>Cancelar</button>
+          </form>
+          : <>
+            <span className={'mundo-pais-autor' + (a.registro?.pais ? '' : ' vazio')}>{a.registro ? a.registro.pais ?? 'sem país' : 'procurando…'}{a.registro?.fonte === 'manual' && a.registro.pais ? ' ✎' : ''}</span>
+            <button type="button" className="ficha-acao-suave" onClick={() => { setEditando(a.autor); setValor(a.registro?.pais ?? ''); }}>{a.registro?.pais ? 'Corrigir' : 'Informar'}</button>
+          </>}
+      </li>)}</ul>
+      <datalist id="paises-lista">{PAISES.map(p => <option key={p} value={p} />)}</datalist>
+    </details>}
+    {autores.length === 0 && <p className="desafio-contagem">Os países aparecem conforme você conclui livros em {ano}.</p>}
   </section>;
 }
