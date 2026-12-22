@@ -1,4 +1,5 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { listarMetasEDesafios } from '../services/metasSupabase';
 import { BookOpen, Layers, PenLine } from 'lucide-react';
 import { formatosDoLivro, type HistoricoLeitura, type Livro } from '../types/livro';
 import { formatarVolume } from './SeriesLiterarias';
@@ -11,6 +12,9 @@ interface Props {
   aoAbrir: (livro: Livro) => void;
   /** Leva para a página de descobrir a próxima leitura. */
   aoEscolherLeitura: () => void;
+  /** Conta logada (null no modo local, que não tem metas). */
+  usuarioId: string | null;
+  aoVerMetas: () => void;
 }
 
 /** Leituras do livro: o histórico, ou a leitura única guardada no próprio livro. */
@@ -34,8 +38,17 @@ function Capa({ livro, className }: { livro: Livro; className: string }) {
   return <div className={className}>{livro.capa ? <img src={livro.capa} alt="" loading="lazy" /> : <BookOpen size={22} aria-hidden="true" />}</div>;
 }
 
-export default function PainelInicial({ livros, aoRegistrar, aoAbrir, aoEscolherLeitura }: Props) {
+export default function PainelInicial({ livros, aoRegistrar, aoAbrir, aoEscolherLeitura, usuarioId, aoVerMetas }: Props) {
   const ano = String(new Date().getFullYear());
+  const [metaLivros, setMetaLivros] = useState<number | null>(null);
+  useEffect(() => {
+    if (!usuarioId) return;
+    let ativo = true;
+    listarMetasEDesafios(usuarioId, Number(ano))
+      .then(r => { if (ativo) setMetaLivros(r.metas.find(m => m.tipo === 'livros')?.alvo ?? null); })
+      .catch(() => { /* sem meta: o painel segue sem a barra */ });
+    return () => { ativo = false; };
+  }, [usuarioId, ano]);
 
   const painel = useMemo(() => {
     const registros = livros.flatMap(livro => leiturasDe(livro).map(leitura => ({ livro, leitura })));
@@ -111,6 +124,10 @@ export default function PainelInicial({ livros, aoRegistrar, aoAbrir, aoEscolher
           <div className="indicador"><span>Nota média</span><strong>{painel.notaMedia === null ? '—' : formatoNumero.format(painel.notaMedia)}</strong><small>das leituras do ano</small></div>
           <div className="indicador"><span>Na estante</span><strong>{painel.naEstante}</strong><small>livros que você possui</small></div>
         </div>
+        {metaLivros !== null && <button type="button" className="painel-meta" onClick={aoVerMetas}>
+          <span>Meta de {ano}: <strong>{painel.lidosNoAno} de {metaLivros} livros</strong></span>
+          <span className="meta-barra" aria-hidden="true"><span style={{ width: `${Math.min(100, 100 * painel.lidosNoAno / metaLivros)}%` }} /></span>
+        </button>}
       </section>
 
       <div className="painel-linha">

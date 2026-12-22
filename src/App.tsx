@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { BookOpen, LibraryBig, Heart, BookMarked, ChartNoAxesColumn, Sparkles, Plus, Search, LogOut, Download, Pencil, Trash2, Smartphone, Layers, Headphones } from 'lucide-react';
+import { BookOpen, LibraryBig, Heart, BookMarked, ChartNoAxesColumn, Sparkles, Plus, Search, LogOut, Download, Pencil, Trash2, Smartphone, Layers, Headphones, Target } from 'lucide-react';
 import Login from './components/Login';
 import RecuperarSenha from './components/RecuperarSenha';
 import FormularioLivro from './components/FormularioLivro';
@@ -10,6 +10,7 @@ import AvisoDuplicidade from './components/AvisoDuplicidade';
 import ScannerRemoto from './components/ScannerRemoto';
 import SeriesLiterarias, { formatarVolume } from './components/SeriesLiterarias';
 import PainelInicial from './components/PainelInicial';
+import MetasLeitura from './components/MetasLeitura';
 import FiltrosEstante, { FILTROS_VAZIOS, aplicarFiltros, quantosFiltros, type Filtros } from './components/FiltrosEstante';
 import { leitorIsbnDisponivel } from './components/LeitorIsbn';
 import { escutarIsbnsEscaneados, foiEnviadoNesteAparelho, jaAbriuNesteAparelho, listarIsbnsEscaneados, marcarAbertoNesteAparelho, removerIsbnEscaneado, type IsbnEscaneado } from './services/scannerRemoto';
@@ -20,7 +21,7 @@ import { buscarDuplicatasSupabase, encontrarDuplicatas } from './services/verifi
 import type { CamposBibliograficos, DadosLivro, Livro, HistoricoLeitura } from './types/livro';
 import { ROTULOS_FORMATO, ROTULOS_STATUS, formatosDoLivro } from './types/livro';
 
-type Pagina = 'inicio' | 'fisicos' | 'ebooks' | 'audiobooks' | 'desejos' | 'series' | 'diario' | 'estatisticas' | 'descobrir';
+type Pagina = 'inicio' | 'fisicos' | 'ebooks' | 'audiobooks' | 'desejos' | 'series' | 'diario' | 'estatisticas' | 'metas' | 'descobrir';
 
 export default function App() {
   const [pagina, setPagina] = useState<Pagina>('inicio');
@@ -528,11 +529,12 @@ export default function App() {
     { id: 'series', nome: 'Séries', icone: Layers },
     { id: 'diario', nome: 'Diário de leitura', icone: BookOpen },
     { id: 'estatisticas', nome: 'Estatísticas', icone: ChartNoAxesColumn },
+    { id: 'metas', nome: 'Metas e desafios', icone: Target },
     { id: 'descobrir', nome: 'Descobrir', icone: Sparkles },
   ] as const;
   const titulos: Record<Pagina, string> = {
     inicio: 'Seu cantinho literário', fisicos: 'Biblioteca física', ebooks: 'Biblioteca digital', audiobooks: 'Audiobooks',
-    desejos: 'Lista de desejos', series: 'Séries', diario: 'Diário de leitura', estatisticas: 'Estatísticas literárias',
+    desejos: 'Lista de desejos', series: 'Séries', diario: 'Diário de leitura', estatisticas: 'Estatísticas literárias', metas: 'Metas e desafios',
     descobrir: 'Descubra sua próxima leitura',
   };
   // Saudação da página inicial, com o primeiro nome da conta quando houver.
@@ -592,10 +594,11 @@ export default function App() {
         </section>}
         {modoLocal && <p className="aviso-local">Seus livros estão armazenados somente neste navegador. Exporte um backup regularmente.</p>}
         {carregandoLivros && <p role="status">Carregando livros da sua conta...</p>}
-        {pagina === 'inicio' && !carregandoLivros && <PainelInicial livros={livros}
+        {pagina === 'inicio' && !carregandoLivros && <PainelInicial livros={livros} usuarioId={modoLocal ? null : usuarioId ?? null} aoVerMetas={() => setPagina('metas')}
           aoRegistrar={(livro, leituraId) => { const leitura = livro.historico?.find(h => h.id === leituraId); setDiarioSelecionado({ livroId: livro.id, leituraId }); setDiarioPagina(String(leitura?.paginaAtual ?? livro.paginaAtual ?? 0)); setPagina('diario'); }}
           aoAbrir={setDetalhes} aoEscolherLeitura={() => setPagina('descobrir')} />}
         {pagina === 'estatisticas' && <EstatisticasLiterarias livros={livros} />}
+        {pagina === 'metas' && <MetasLeitura livros={livros} usuarioId={modoLocal ? null : usuarioId ?? null} />}
         {pagina === 'series' && <SeriesLiterarias livros={livros} aoAbrir={setDetalhes} />}
         {pagina === 'diario' && diarioSelecionado && (() => {
           const livro = livros.find(v => v.id === diarioSelecionado.livroId);
@@ -674,7 +677,7 @@ export default function App() {
             </article>)}</div> : <p>Esta leitura ainda não tem registros no diário.</p>}
           </section>;
         })()}
-        {pagina !== 'estatisticas' && pagina !== 'series' && !(pagina === 'diario' && diarioSelecionado) && <section className="secao-estante">
+        {pagina !== 'estatisticas' && pagina !== 'series' && pagina !== 'metas' && !(pagina === 'diario' && diarioSelecionado) && <section className="secao-estante">
           <div className="secao-titulo"><div><span className="subtitulo">SUA COLEÇÃO</span><h3>{pagina === 'inicio' ? 'Minha estante' : titulos[pagina]}</h3></div><button className="botao-busca" onClick={() => { setBuscando(!buscando); setTermoBusca(''); }}><Search size={18} /> Buscar</button></div>
           <FiltrosEstante livros={livrosDaPagina} filtros={filtros} aoMudar={setFiltros} />
           {buscando && <div className="busca-livros"><Search size={18} /><input autoFocus aria-label="Pesquisar livros" placeholder="Buscar por título, autor ou gênero..." value={termoBusca} onChange={e => setTermoBusca(e.target.value)} /></div>}

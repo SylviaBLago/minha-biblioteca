@@ -1115,3 +1115,64 @@ button:focus-visible {
 .diario-unidade button[aria-pressed="true"] { background: #354f3d; color: #fffdf8; }
 .diario-unidade button:disabled { opacity: .45; cursor: not-allowed; }
 .diario-equivalente { display: block; margin-top: 5px; font-size: 12px; color: #82766b; }
+
+/* Metas e desafios */
+.metas-pagina { padding: 20px 0 35px; display: grid; gap: 26px; }
+.metas-topo { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+.metas-topo h3 { margin: 7px 0 0; font-family: 'Playfair Display', serif; color: #354f3d; font-size: 29px; }
+.metas-ano { display: grid; gap: 6px; font-size: 12px; font-weight: 600; color: #766d63; }
+.metas-ano select, .meta-formulario input, .desafio-vincular select, .desafio-personalizado input { padding: 8px 10px; border: 1px solid #e2d9c9; border-radius: 10px; background: #fffdf8; color: #3d342e; font: inherit; font-size: 13px; }
+.metas-erro { margin: 0; padding: 10px 14px; border-radius: 10px; background: #fbe9e4; color: #8a3b2b; font-size: 13px; }
+.metas-grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 16px; }
+.meta-cartao { display: grid; gap: 10px; padding: 20px 22px; border: 1px solid #e6dfd5; border-radius: 16px; background: #faf8f4; }
+.meta-cartao h4 { margin: 0; font-family: 'Playfair Display', serif; font-size: 19px; color: #354f3d; }
+.meta-cartao p { margin: 0; font-size: 13px; color: #766d63; }
+.meta-cartao small { font-size: 12px; color: #766d63; line-height: 1.5; }
+.meta-cabecalho { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.meta-acoes { display: flex; gap: 4px; align-items: center; }
+.meta-numeros strong { font: 600 30px 'Playfair Display', serif; color: #354f3d; margin-right: 4px; }
+.meta-formulario { display: flex; flex-wrap: wrap; gap: 8px; }
+.meta-formulario input { width: 130px; }
+.meta-barra { position: relative; display: block; height: 10px; border-radius: 99px; background: #e7e6dc; overflow: visible; }
+.meta-barra > span { display: block; height: 100%; border-radius: 99px; background: #738a70; transition: width .4s; }
+.meta-barra > i { position: absolute; top: -3px; width: 2px; height: 16px; background: #b98b2a; border-radius: 2px; }
+.meta-completa { border-color: #b9c9b1; background: #f1f5ec; }
+.desafios-secao { display: grid; gap: 16px; }
+.desafios-cabecalho { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+.desafios-cabecalho h4 { margin: 0; font-family: 'Playfair Display', serif; font-size: 22px; color: #354f3d; }
+.desafios-cabecalho p { margin: 3px 0 0; font-size: 13px; color: #766d63; }
+.desafios-cabecalho .botao-secundario, .desafios-vazio-acoes button { display: inline-flex; align-items: center; gap: 6px; }
+.desafios-vazio p { margin: 0 0 4px; }
+.desafios-vazio-acoes { display: flex; gap: 10px; flex-wrap: wrap; }
+.desafios-catalogo { padding: 18px; border: 1px solid #e9dfd0; border-radius: 16px; background: #fffdf8; display: grid; gap: 12px; }
+.desafios-catalogo-titulo { margin: 0; display: flex; justify-content: space-between; align-items: center; font-weight: 700; color: #354f3d; }
+.desafios-catalogo ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 8px; }
+.desafios-catalogo li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid #efe6d8; border-radius: 12px; font-size: 13px; color: #3d342e; }
+.desafios-catalogo li span { display: grid; gap: 2px; }
+.desafios-catalogo li small { font-size: 11px; color: #9b8e80; }
+.desafios-catalogo li .botao-secundario { padding: 6px 10px; font-size: 12px; flex: none; }
+.desafio-personalizado { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; padding-top: 12px; border-top: 1px solid #efe6d8; }
+.desafio-personalizado label { display: grid; gap: 5px; font-size: 12px; font-weight: 600; color: #766d63; }
+.desafio-personalizado label:first-child { flex: 1; min-width: 220px; }
+.desafio-personalizado input[type="number"] { width: 90px; }
+.desafios-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 14px; }
+.desafio-cartao { display: flex; flex-direction: column; gap: 8px; padding: 16px 18px; border: 1px solid #e6dfd5; border-radius: 16px; background: #faf8f4; min-width: 0; }
+.desafio-cartao h5 { margin: 0; font-size: 15px; line-height: 1.35; color: #3d342e; }
+.desafio-topo { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.desafio-selo { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 99px; background: #efe9df; color: #766d63; font-size: 11px; font-weight: 700; }
+.desafio-completo { border-color: #b9c9b1; background: #f1f5ec; }
+.desafio-completo .desafio-selo { background: #738a70; color: #fffdf8; }
+.desafio-barra { height: 7px; }
+.desafio-contagem { font-size: 12px; color: #766d63; }
+.desafio-livros { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.desafio-livros li { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 4px 9px; border-radius: 99px; background: #fffdf8; border: 1px solid #e9dfd0; font-size: 11px; color: #4a4038; }
+.desafio-livros li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.desafio-livros button { display: inline-flex; padding: 0; border: 0; background: transparent; color: #9b8e80; cursor: pointer; }
+.desafio-mais { color: #9b8e80 !important; }
+.desafio-vincular { display: grid; gap: 8px; margin-top: auto; }
+.desafio-vincular select { width: 100%; }
+.desafio-vincular-botao { align-self: flex-start; margin-top: auto; padding: 6px 10px; font-size: 12px; display: inline-flex; align-items: center; gap: 5px; }
+.desafio-remover-confirma { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #8a3b2b; }
+.desafio-remover-confirma button { padding: 2px 8px; border: 1px solid #e2d9c9; border-radius: 8px; background: #fffdf8; font: inherit; font-size: 12px; cursor: pointer; }
+.painel-meta { display: grid; gap: 8px; width: 100%; margin-top: 14px; padding: 12px 16px; border: 1px solid #e9dfd0; border-radius: 14px; background: #fffdf8; text-align: left; font: inherit; font-size: 13px; color: #4a4038; cursor: pointer; }
+.painel-meta:hover { background: #f5ede3; }

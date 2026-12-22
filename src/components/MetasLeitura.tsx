@@ -1,0 +1,193 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Check, Plus, Target, Trash2, X } from 'lucide-react';
+import type { Livro } from '../types/livro';
+import {
+  criarDesafios, desvincularLivro, listarMetasEDesafios, removerDesafio, removerMeta, salvarMeta, vincularLivro,
+  type Desafio, type Meta, type TipoMeta,
+} from '../services/metasSupabase';
+import { CATALOGO, PACOTE_INICIAL, avaliarDesafio, ehAutomatico, leiturasConcluidas, novoDesafioDoModelo } from '../services/desafiosCatalogo';
+
+interface Props { livros: Livro[]; usuarioId: string | null }
+
+const numero = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+
+/** Ano exibido ao abrir: em dezembro já se planeja o ano seguinte. */
+function anoInicial() {
+  const hoje = new Date();
+  return hoje.getMonth() === 11 ? hoje.getFullYear() + 1 : hoje.getFullYear();
+}
+
+function CartaoMeta({ tipo, meta, feito, ano, aoSalvar, aoRemover, ocupado }: {
+  tipo: TipoMeta; meta?: Meta; feito: number; ano: number; ocupado: boolean;
+  aoSalvar: (alvo: number) => void; aoRemover: () => void;
+}) {
+  const [editando, setEditando] = useState(false);
+  const [valor, setValor] = useState('');
+  const rotulo = tipo === 'livros' ? 'livros' : 'páginas';
+  const formatar = (n: number) => tipo === 'paginas' && n >= 1000 ? numero(n / 1000) + ' mil' : numero(n);
+
+  if (!meta || editando) {
+    return <form className="meta-cartao meta-cartao-vazio" onSubmit={e => { e.preventDefault(); const n = Number(valor); if (Number.isInteger(n) && n > 0) { aoSalvar(n); setEditando(false); } }}>
+      <h4>Meta de {rotulo}</h4>
+      <p>{tipo === 'livros' ? `Quantos livros você quer ler em ${ano}?` : `Quantas páginas você quer ler em ${ano}? (opcional)`}</p>
+      <div className="meta-formulario">
+        <input type="number" min={1} step={1} inputMode="numeric" aria-label={`Meta de ${rotulo} para ${ano}`} value={valor}
+          placeholder={tipo === 'livros' ? 'Ex.: 60' : 'Ex.: 20000'} onChange={e => setValor(e.target.value)} required />
+        <button type="submit" className="botao-primario" disabled={ocupado}>Definir</button>
+        {editando && <button type="button" className="botao-secundario" onClick={() => setEditando(false)}>Cancelar</button>}
+      </div>
+    </form>;
+  }
+
+  const agora = new Date();
+  const inicio = new Date(ano, 0, 1).getTime(), fim = new Date(ano + 1, 0, 1).getTime();
+  const fracao = Math.min(1, Math.max(0, (agora.getTime() - inicio) / (fim - inicio)));
+  const esperado = Math.floor(meta.alvo * fracao);
+  const pct = Math.min(100, Math.round(feito / meta.alvo * 100));
+  const mesesRestantes = agora.getFullYear() === ano ? 12 - agora.getMonth() : agora.getFullYear() < ano ? 12 : 0;
+  const falta = Math.max(0, meta.alvo - feito);
+  let ritmo = '';
+  if (feito >= meta.alvo) ritmo = 'Meta alcançada! 🎉';
+  else if (agora.getFullYear() < ano) ritmo = `Começa em janeiro: cerca de ${formatar(Math.ceil(meta.alvo / 12))} ${rotulo} por mês.`;
+  else if (agora.getFullYear() > ano) ritmo = `Faltaram ${formatar(falta)} ${rotulo}.`;
+  else {
+    const diferenca = feito - esperado;
+    ritmo = diferenca >= 0
+      ? `${diferenca ? `${formatar(diferenca)} à frente do ritmo` : 'No ritmo'} para ${MESES[agora.getMonth()]}.`
+      : `${formatar(-diferenca)} atrás do ritmo para ${MESES[agora.getMonth()]}.`;
+    if (mesesRestantes) ritmo += ` Faltam ${formatar(falta)}: cerca de ${formatar(Math.ceil(falta / mesesRestantes))} por mês.`;
+  }
+
+  return <div className={'meta-cartao' + (feito >= meta.alvo ? ' meta-completa' : '')}>
+    <div className="meta-cabecalho"><h4>Meta de {rotulo}</h4>
+      <div className="meta-acoes">
+        <button type="button" className="ficha-acao-suave" onClick={() => { setValor(String(meta.alvo)); setEditando(true); }}>Alterar</button>
+        <button type="button" className="ficha-acao-suave" onClick={aoRemover} aria-label={`Remover meta de ${rotulo}`}><Trash2 size={14} /></button>
+      </div></div>
+    <p className="meta-numeros"><strong>{formatar(feito)}</strong> de {formatar(meta.alvo)} {rotulo}</p>
+    <div className="meta-barra" role="progressbar" aria-valuemin={0} aria-valuemax={meta.alvo} aria-valuenow={feito} aria-label={`Meta de ${rotulo}`}>
+      <span style={{ width: `${pct}%` }} />
+      {agora.getFullYear() === ano && <i style={{ left: `${Math.min(100, fracao * 100)}%` }} title={`Esperado hoje: ${formatar(esperado)}`} />}
+    </div>
+    <small>{pct}% · {ritmo}</small>
+  </div>;
+}
+
+export default function MetasLeitura({ livros, usuarioId }: Props) {
+  const [ano, setAno] = useState(anoInicial);
+  const [metas, setMetas] = useState<Meta[]>([]);
+  const [desafios, setDesafios] = useState<Desafio[]>([]);
+  const [carregando, setCarregando] = useState(true);
+  const [ocupado, setOcupado] = useState(false);
+  const [erro, setErro] = useState('');
+  const [catalogoAberto, setCatalogoAberto] = useState(false);
+  const [personalizado, setPersonalizado] = useState({ titulo: '', alvo: '1' });
+  const [vinculando, setVinculando] = useState<string | null>(null);
+  const [livroEscolhido, setLivroEscolhido] = useState('');
+  const [removendo, setRemovendo] = useState<string | null>(null);
+
+  const carregar = useCallback(async () => {
+    if (!usuarioId) return;
+    try { const r = await listarMetasEDesafios(usuarioId, ano); setMetas(r.metas); setDesafios(r.desafios); setErro(''); }
+    catch (e) { setErro(e instanceof Error ? e.message : String(e)); }
+    finally { setCarregando(false); }
+  }, [usuarioId, ano]);
+  useEffect(() => { setCarregando(true); void carregar(); }, [carregar]);
+
+  const executar = async (acao: () => Promise<void>) => {
+    if (!usuarioId || ocupado) return;
+    setOcupado(true);
+    try { await acao(); await carregar(); }
+    catch (e) { setErro(e instanceof Error ? e.message : String(e)); }
+    finally { setOcupado(false); }
+  };
+
+  const doAno = useMemo(() => leiturasConcluidas(livros).filter(r => r.leitura.dataFim!.startsWith(String(ano))), [livros, ano]);
+  const feitos = { livros: doAno.length, paginas: doAno.reduce((s, r) => s + (r.livro.paginas ?? 0), 0) };
+  const anos = useMemo(() => {
+    const atual = new Date().getFullYear();
+    return [...new Set([atual - 1, atual, atual + 1, ano])].sort((a, b) => b - a);
+  }, [ano]);
+  const avaliados = useMemo(() => desafios.filter(d => d.formato === 'lista').map(d => ({ d, r: avaliarDesafio(d, livros, ano) })), [desafios, livros, ano]);
+  const concluidos = avaliados.filter(a => a.r.completo).length;
+  const modelosUsados = new Set(desafios.map(d => d.modelo));
+  const livrosOrdenados = useMemo(() => [...livros].sort((a, b) => a.titulo.localeCompare(b.titulo, 'pt-BR')), [livros]);
+
+  if (!usuarioId) return <div className="estatisticas-vazio">As metas e os desafios ficam guardados na sua conta. Entre com a sua conta para usá-los.</div>;
+
+  return <div className="metas-pagina">
+    <div className="metas-topo">
+      <div><span className="subtitulo">METAS E DESAFIOS</span><h3>Seu {ano} de leituras</h3></div>
+      <label className="metas-ano"><span>Ano</span>
+        <select value={ano} onChange={e => setAno(Number(e.target.value))}>{anos.map(a => <option key={a} value={a}>{a}</option>)}</select></label>
+    </div>
+    {erro && <p className="metas-erro" role="alert">{erro}</p>}
+    {carregando ? <p className="estatisticas-vazio">Carregando suas metas…</p> : <>
+      <section className="metas-grade" aria-label="Metas do ano">
+        {(['livros', 'paginas'] as TipoMeta[]).map(tipo => <CartaoMeta key={tipo} tipo={tipo} ano={ano} ocupado={ocupado}
+          meta={metas.find(m => m.tipo === tipo)} feito={feitos[tipo]}
+          aoSalvar={alvo => void executar(() => salvarMeta(usuarioId, ano, tipo, alvo))}
+          aoRemover={() => { const m = metas.find(x => x.tipo === tipo); if (m) void executar(() => removerMeta(usuarioId, m.id)); }} />)}
+      </section>
+
+      <section className="desafios-secao" aria-labelledby="titulo-desafios">
+        <div className="desafios-cabecalho">
+          <div><h4 id="titulo-desafios">Desafios</h4>{avaliados.length > 0 && <p>{concluidos} de {avaliados.length} concluídos</p>}</div>
+          {avaliados.length > 0 && <button type="button" className="botao-secundario" aria-expanded={catalogoAberto} onClick={() => setCatalogoAberto(v => !v)}><Plus size={16} /> Adicionar desafio</button>}
+        </div>
+
+        {avaliados.length === 0 && <div className="painel-vazio desafios-vazio">
+          <div><p><strong>Comece com um pacote de 12 desafios</strong></p><p>Uma mistura de desafios que o app confere sozinho e outros que você marca. Dá para tirar ou trocar depois.</p></div>
+          <div className="desafios-vazio-acoes">
+            <button type="button" className="botao-primario" disabled={ocupado} onClick={() => void executar(() => criarDesafios(usuarioId,
+              CATALOGO.filter(m => PACOTE_INICIAL.includes(m.modelo)).map(m => novoDesafioDoModelo(m, ano))))}><Target size={16} /> Usar o pacote</button>
+            <button type="button" className="botao-secundario" onClick={() => setCatalogoAberto(true)}>Escolher um por um</button>
+          </div>
+        </div>}
+
+        {catalogoAberto && <div className="desafios-catalogo">
+          <p className="desafios-catalogo-titulo">Catálogo <button type="button" className="ficha-acao-suave" onClick={() => setCatalogoAberto(false)} aria-label="Fechar catálogo"><X size={15} /></button></p>
+          <ul>{CATALOGO.filter(m => !modelosUsados.has(m.modelo)).map(m => <li key={m.modelo}>
+            <span>{m.titulo}<small>{m.criterio === 'manual' ? 'Você marca' : 'Automático'}</small></span>
+            <button type="button" className="botao-secundario" disabled={ocupado} onClick={() => void executar(() => criarDesafios(usuarioId, [novoDesafioDoModelo(m, ano)]))}>Adicionar</button>
+          </li>)}</ul>
+          <form className="desafio-personalizado" onSubmit={e => { e.preventDefault(); const alvo = Number(personalizado.alvo);
+            if (!personalizado.titulo.trim() || !Number.isInteger(alvo) || alvo < 1) return;
+            void executar(async () => { await criarDesafios(usuarioId, [{ ano, formato: 'lista', modelo: null, titulo: personalizado.titulo, criterio: 'manual', valor: null, alvo, config: {} }]); setPersonalizado({ titulo: '', alvo: '1' }); }); }}>
+            <label><span>Criar o meu</span><input maxLength={160} value={personalizado.titulo} placeholder="Ex.: Ler um livro de um autor baiano" onChange={e => setPersonalizado(p => ({ ...p, titulo: e.target.value }))} /></label>
+            <label><span>Quantos livros</span><input type="number" min={1} max={1000} value={personalizado.alvo} onChange={e => setPersonalizado(p => ({ ...p, alvo: e.target.value }))} /></label>
+            <button type="submit" className="botao-secundario" disabled={ocupado}>Criar</button>
+          </form>
+        </div>}
+
+        <div className="desafios-grade">{avaliados.map(({ d, r }) => <article key={d.id} className={'desafio-cartao' + (r.completo ? ' desafio-completo' : '')}>
+          <div className="desafio-topo">
+            <span className="desafio-selo">{r.completo ? <><Check size={13} /> Concluído</> : ehAutomatico(d) ? 'Automático' : 'Você marca'}</span>
+            {removendo === d.id
+              ? <span className="desafio-remover-confirma">Remover? <button type="button" onClick={() => void executar(async () => { await removerDesafio(usuarioId, d.id); setRemovendo(null); })}>Sim</button><button type="button" onClick={() => setRemovendo(null)}>Não</button></span>
+              : <button type="button" className="ficha-acao-suave" onClick={() => setRemovendo(d.id)} aria-label={`Remover desafio ${d.titulo}`}><Trash2 size={14} /></button>}
+          </div>
+          <h5>{d.titulo}</h5>
+          <div className="meta-barra desafio-barra" role="progressbar" aria-valuemin={0} aria-valuemax={r.alvo} aria-valuenow={r.feitos} aria-label={d.titulo}><span style={{ width: `${100 * r.feitos / r.alvo}%` }} /></div>
+          <small className="desafio-contagem">{r.feitos} de {r.alvo}{r.detalhe ? ` · ${r.detalhe}` : ''}</small>
+          {r.livros.length > 0 && d.criterio !== 'generos_distintos' && d.criterio !== 'meses' && <ul className="desafio-livros">{r.livros.slice(0, 5).map(l => {
+            const vinculo = d.vinculos.find(v => v.livroId === l.id);
+            return <li key={l.id}><span>{l.titulo}</span>{vinculo && <button type="button" onClick={() => void executar(() => desvincularLivro(usuarioId, vinculo.id))} aria-label={`Tirar ${l.titulo} do desafio`}><X size={12} /></button>}</li>;
+          })}{r.livros.length > 5 && <li className="desafio-mais">+{r.livros.length - 5}</li>}</ul>}
+          {!ehAutomatico(d) && (vinculando === d.id
+            ? <form className="desafio-vincular" onSubmit={e => { e.preventDefault(); if (!livroEscolhido) return; void executar(async () => { await vincularLivro(usuarioId, d.id, livroEscolhido); setVinculando(null); setLivroEscolhido(''); }); }}>
+              <select aria-label="Livro que cumpre o desafio" value={livroEscolhido} onChange={e => setLivroEscolhido(e.target.value)} required>
+                <option value="">Escolha o livro…</option>
+                {doAno.length > 0 && <optgroup label={`Lidos em ${ano}`}>{[...new Map(doAno.map(x => [x.livro.id, x.livro])).values()].filter(l => !d.vinculos.some(v => v.livroId === l.id)).map(l => <option key={l.id} value={l.id}>{l.titulo}</option>)}</optgroup>}
+                <optgroup label="Toda a biblioteca">{livrosOrdenados.filter(l => !d.vinculos.some(v => v.livroId === l.id)).map(l => <option key={l.id} value={l.id}>{l.titulo} — {l.autor}</option>)}</optgroup>
+              </select>
+              <button type="submit" className="botao-primario" disabled={ocupado}>Vincular</button>
+              <button type="button" className="botao-secundario" onClick={() => setVinculando(null)}>Cancelar</button>
+            </form>
+            : !r.completo && <button type="button" className="botao-secundario desafio-vincular-botao" onClick={() => { setVinculando(d.id); setLivroEscolhido(''); }}><Plus size={14} /> Vincular livro</button>)}
+        </article>)}</div>
+      </section>
+    </>}
+  </div>;
+}
