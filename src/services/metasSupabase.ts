@@ -83,3 +83,16 @@ export async function desvincularLivro(usuarioId: string, vinculoId: string) {
   const { error } = await supabase.from('desafios_livros').delete().eq('usuario_id', usuarioId).eq('id', vinculoId);
   if (error) falhar('desvincular o livro', error);
 }
+
+export async function atualizarConfigDesafio(usuarioId: string, id: string, config: Record<string, unknown>) {
+  const { error } = await supabase.from('desafios_leitura').update({ config }).eq('usuario_id', usuarioId).eq('id', id);
+  if (error) falhar('atualizar o desafio', error);
+}
+
+/** Coloca o livro numa casa da cartela, substituindo o que estava nela. */
+export async function preencherCasa(usuarioId: string, desafioId: string, casa: string, livroId: string) {
+  const { error: erroRemover } = await supabase.from('desafios_livros').delete()
+    .eq('usuario_id', usuarioId).eq('desafio_id', desafioId).eq('casa', casa);
+  if (erroRemover) falhar('trocar o livro da casa', erroRemover);
+  await vincularLivro(usuarioId, desafioId, livroId, casa);
+}

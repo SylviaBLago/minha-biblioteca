@@ -2,10 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Check, Plus, Target, Trash2, X } from 'lucide-react';
 import type { Livro } from '../types/livro';
 import {
-  criarDesafios, desvincularLivro, listarMetasEDesafios, removerDesafio, removerMeta, salvarMeta, vincularLivro,
+  atualizarConfigDesafio, criarDesafios, desvincularLivro, preencherCasa, listarMetasEDesafios, removerDesafio, removerMeta, salvarMeta, vincularLivro,
   type Desafio, type Meta, type TipoMeta,
 } from '../services/metasSupabase';
-import { CATALOGO, PACOTE_INICIAL, avaliarDesafio, ehAutomatico, leiturasConcluidas, novoDesafioDoModelo } from '../services/desafiosCatalogo';
+import { CATALOGO, PACOTE_INICIAL, avaliarDesafio, ehAutomatico, leiturasConcluidas, novoDesafioDoModelo, sortearBingo } from '../services/desafiosCatalogo';
+import { CartelaAlfabeto, CartelaBingo } from './Cartelas';
 
 interface Props { livros: Livro[]; usuarioId: string | null }
 
@@ -187,6 +188,29 @@ export default function MetasLeitura({ livros, usuarioId }: Props) {
             </form>
             : !r.completo && <button type="button" className="botao-secundario desafio-vincular-botao" onClick={() => { setVinculando(d.id); setLivroEscolhido(''); }}><Plus size={14} /> Vincular livro</button>)}
         </article>)}</div>
+      </section>
+
+      <section className="desafios-secao" aria-labelledby="titulo-cartelas">
+        <div className="desafios-cabecalho">
+          <div><h4 id="titulo-cartelas">Cartelas</h4><p>Alfabeto e bingo literário: cada casa recebe um livro.</p></div>
+          <div className="cartelas-criar">
+            {(['titulo', 'autor'] as const).filter(base => !desafios.some(d => d.formato === 'alfabeto' && d.valor === base)).map(base =>
+              <button key={base} type="button" className="botao-secundario" disabled={ocupado} onClick={() => void executar(() => criarDesafios(usuarioId, [{
+                ano, formato: 'alfabeto', modelo: 'alfabeto-' + base, titulo: base === 'titulo' ? 'Alfabeto literário — títulos' : 'Alfabeto literário — autores',
+                criterio: 'alfabeto', valor: base, alvo: 26, config: {} }]))}><Plus size={14} /> Alfabeto por {base === 'titulo' ? 'título' : 'autor'}</button>)}
+            {!desafios.some(d => d.formato === 'bingo') && <button type="button" className="botao-secundario" disabled={ocupado} onClick={() => void executar(() => criarDesafios(usuarioId, [{
+              ano, formato: 'bingo', modelo: 'bingo', titulo: `Bingo literário ${ano}`, criterio: 'bingo', valor: null, alvo: 25, config: { temas: sortearBingo() } }]))}><Plus size={14} /> Bingo literário</button>}
+          </div>
+        </div>
+        {desafios.filter(d => d.formato === 'alfabeto' || d.formato === 'bingo').map(d => {
+          const comum = { desafio: d, livros, ano, ocupado,
+            aoPreencher: (casa: string, livroId: string) => void executar(() => preencherCasa(usuarioId, d.id, casa, livroId)),
+            aoLimpar: (vinculoId: string) => void executar(() => desvincularLivro(usuarioId, vinculoId)),
+            aoRemover: () => void executar(() => removerDesafio(usuarioId, d.id)) };
+          return d.formato === 'alfabeto'
+            ? <CartelaAlfabeto key={d.id} {...comum} />
+            : <CartelaBingo key={d.id} {...comum} aoEmbaralhar={() => void executar(() => atualizarConfigDesafio(usuarioId, d.id, { ...d.config, temas: sortearBingo() }))} />;
+        })}
       </section>
     </>}
   </div>;
