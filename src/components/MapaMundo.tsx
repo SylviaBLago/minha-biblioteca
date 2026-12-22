@@ -28,7 +28,7 @@ async function carregarMapa() {
   };
 }
 
-export default function MapaMundo({ marcados }: { marcados: Marcado[] }) {
+export default function MapaMundo({ marcados, aoSelecionar }: { marcados: Marcado[]; aoSelecionar?: (pais: string | null) => void }) {
   const [mapa, setMapa] = useState<Awaited<ReturnType<typeof carregarMapa>> | null>(null);
   const [erro, setErro] = useState(false);
   const [selecionado, setSelecionado] = useState<number | null>(null);
@@ -61,13 +61,14 @@ export default function MapaMundo({ marcados }: { marcados: Marcado[] }) {
         const marcadosAqui = porCodigo.get(p.id);
         return <path key={indice} d={p.d}
           className={'mapa-pais' + (marcadosAqui ? ' marcado' : '') + (selecionado === p.id ? ' selecionado' : '')}
-          onClick={() => setSelecionado(marcadosAqui ? (selecionado === p.id ? null : p.id) : null)}>
+          onClick={() => { const novo = marcadosAqui && selecionado !== p.id ? p.id : null; setSelecionado(novo); aoSelecionar?.(novo !== null && marcadosAqui ? marcadosAqui[0].pais : null); }}>
           {marcadosAqui && <title>{marcadosAqui.map(m => `${m.pais}: ${m.livro}`).join('\n')}</title>}
         </path>;
       })}
     </svg>
     <figcaption aria-live="polite">
-      {info ? info.map(m => <span key={m.pais}><strong>{m.pais}</strong> · {m.livro}</span>)
+      {aoSelecionar ? <span>Toque num país pintado para ver os livros.</span>
+        : info ? info.map(m => <span key={m.pais}><strong>{m.pais}</strong> · {m.livro}</span>)
         : <span>Toque num país pintado para ver o livro.</span>}
       {foraDoMapa.length > 0 && <small>Não aparecem no mapa: {foraDoMapa.map(m => m.pais).join(', ')} (países pequenos ou nome não reconhecido).</small>}
     </figcaption>

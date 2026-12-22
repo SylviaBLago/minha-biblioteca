@@ -143,6 +143,8 @@ export function CartelaMundo({ desafio, livros, ano, ocupado, aoRemover, paisesA
   const [editando, setEditando] = useState<string | null>(null);
   const [valor, setValor] = useState('');
   const [consultando, setConsultando] = useState<string | null>(null);
+  const [paisAberto, setPaisAberto] = useState<string | null>(null);
+  const [semPaisAberto, setSemPaisAberto] = useState(false);
   const consultadosRef = useRef(new Set<string>());
 
   const leituras = useMemo(() => leiturasConcluidas(livros).filter(r => r.leitura.dataFim!.startsWith(String(ano)))
@@ -172,33 +174,44 @@ export function CartelaMundo({ desafio, livros, ano, ocupado, aoRemover, paisesA
 
   const semPais = autores.filter(a => a.registro && !a.registro.pais);
   const paises = porPais.length;
+  const autorDe = (l: Livro) => primeiroAutor(l.autor);
+  const formularioPais = (autor: string) => <form className="mundo-corrigir" onSubmit={e => { e.preventDefault(); aoDefinirPais(autor, valor.trim() || null); setEditando(null); }}>
+    <label htmlFor={'pais-' + autor}>País de {autor}</label>
+    <input id={'pais-' + autor} list="paises-lista" maxLength={60} value={valor} onChange={e => setValor(e.target.value)} placeholder="Ex.: Japão" autoFocus />
+    <button type="submit" className="botao-primario" disabled={ocupado}>Salvar</button>
+    <button type="button" className="botao-secundario" onClick={() => setEditando(null)}>Cancelar</button>
+  </form>;
+  const corrigir = (autor: string, atual: string | null) => { setEditando(autor); setValor(atual ?? ''); };
+
   return <section className="cartela">
     <CabecalhoCartela titulo={desafio.titulo} ocupado={ocupado} aoRemover={aoRemover}
       resumo={`${paises} de ${desafio.alvo} países · pelo país do autor de cada livro lido em ${ano}`} />
     <div className="meta-barra desafio-barra" role="progressbar" aria-valuemin={0} aria-valuemax={desafio.alvo} aria-valuenow={Math.min(paises, desafio.alvo)} aria-label={desafio.titulo}><span style={{ width: `${Math.min(100, 100 * paises / desafio.alvo)}%` }} /></div>
-    <MapaMundo marcados={porPais.map(([pais, lista]) => ({ pais, livro: lista.map(l => l.titulo).join(', ') }))} />
-    {porPais.length > 0 && <ul className="mundo-lista">{porPais.map(([pais, lista]) => <li key={pais}>
-      <span className="mundo-pais">{pais}</span><span className="mundo-livro" title={lista.map(l => l.titulo).join(', ')}>{lista.map(l => l.titulo).join(', ')}</span>
-    </li>)}</ul>}
+    <MapaMundo marcados={porPais.map(([pais, lista]) => ({ pais, livro: lista.map(l => l.titulo).join(', ') }))} aoSelecionar={p => { setPaisAberto(p); setEditando(null); }} />
+    {porPais.length > 0 && <ul className="mundo-paises">{porPais.map(([pais, lista]) => {
+      const aberto = paisAberto === pais;
+      const autoresDoPais = [...new Set(lista.map(autorDe))];
+      return <li key={pais} className={aberto ? 'aberto' : ''}>
+        <button type="button" className="mundo-pais-linha" aria-expanded={aberto} onClick={() => { setPaisAberto(aberto ? null : pais); setEditando(null); }}>
+          <strong>{pais}</strong>
+          <span>{autoresDoPais.map(autor => `${lista.filter(l => autorDe(l) === autor).map(l => l.titulo).join(', ')} (${autor})`).join(' · ')}</span>
+        </button>
+        {aberto && <div className="mundo-pais-detalhe">
+          {autoresDoPais.map(autor => editando === autor ? <div key={autor}>{formularioPais(autor)}</div>
+            : <button key={autor} type="button" className="ficha-acao-suave" onClick={() => corrigir(autor, pais)}>Este país está errado? Corrigir o país de {autor}</button>)}
+        </div>}
+      </li>;
+    })}</ul>}
     {consultando && <small className="mundo-consultando">Procurando o país de {consultando}…</small>}
-    {semPais.length > 0 && <small className="metas-aviso">Sem país: {semPais.map(a => a.autor).join(', ')}. Informe abaixo.</small>}
-    {autores.length > 0 && <details className="mundo-autores" open={semPais.length > 0 || undefined}>
-      <summary>Autores lidos em {ano} e seus países ({autores.length})</summary>
-      <ul>{autores.map(a => <li key={a.autor}>
-        <span className="mundo-autor">{a.autor}</span>
-        {editando === a.autor
-          ? <form onSubmit={e => { e.preventDefault(); aoDefinirPais(a.autor, valor.trim() || null); setEditando(null); }}>
-            <input list="paises-lista" maxLength={60} value={valor} onChange={e => setValor(e.target.value)} placeholder="País" aria-label={`País de ${a.autor}`} autoFocus />
-            <button type="submit" className="botao-primario" disabled={ocupado}>Salvar</button>
-            <button type="button" className="botao-secundario" onClick={() => setEditando(null)}>Cancelar</button>
-          </form>
-          : <>
-            <span className={'mundo-pais-autor' + (a.registro?.pais ? '' : ' vazio')}>{a.registro ? a.registro.pais ?? 'sem país' : 'procurando…'}{a.registro?.fonte === 'manual' && a.registro.pais ? ' ✎' : ''}</span>
-            <button type="button" className="ficha-acao-suave" onClick={() => { setEditando(a.autor); setValor(a.registro?.pais ?? ''); }}>{a.registro?.pais ? 'Corrigir' : 'Informar'}</button>
-          </>}
-      </li>)}</ul>
-      <datalist id="paises-lista">{PAISES.map(p => <option key={p} value={p} />)}</datalist>
-    </details>}
+    {semPais.length > 0 && <div className="mundo-sem-pais">
+      <button type="button" className="ficha-acao-suave" aria-expanded={semPaisAberto} onClick={() => setSemPaisAberto(v => !v)}>
+        {semPais.reduce((n, a) => n + a.livros.length, 0)} {semPais.reduce((n, a) => n + a.livros.length, 0) === 1 ? 'livro ainda sem país' : 'livros ainda sem país'}. {semPaisAberto ? 'Fechar' : 'Informar'}</button>
+      {semPaisAberto && semPais.map(a => <div key={a.autor} className="mundo-sem-pais-item">
+        <span>{a.livros.map(l => l.titulo).join(', ')} ({a.autor})</span>
+        {editando === a.autor ? formularioPais(a.autor) : <button type="button" className="botao-secundario" onClick={() => corrigir(a.autor, null)}>Informar país</button>}
+      </div>)}
+    </div>}
+    <datalist id="paises-lista">{PAISES.map(p => <option key={p} value={p} />)}</datalist>
     {autores.length === 0 && <p className="desafio-contagem">Os países aparecem conforme você conclui livros em {ano}.</p>}
   </section>;
 }
