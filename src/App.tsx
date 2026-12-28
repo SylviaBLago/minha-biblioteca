@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { BookOpen, LibraryBig, Heart, BookMarked, ChartNoAxesColumn, Sparkles, Plus, Search, LogOut, Download, Pencil, Trash2, Smartphone, Layers, Headphones, Target } from 'lucide-react';
 import Login from './components/Login';
@@ -11,6 +11,8 @@ import ScannerRemoto from './components/ScannerRemoto';
 import SeriesLiterarias, { formatarVolume } from './components/SeriesLiterarias';
 import PainelInicial from './components/PainelInicial';
 import MetasLeitura from './components/MetasLeitura';
+import ConclusaoLeitura from './components/ConclusaoLeitura';
+import Comemoracao from './components/Comemoracao';
 import { PoteLeituras } from './components/ExtrasMetas';
 import FiltrosEstante, { FILTROS_VAZIOS, aplicarFiltros, quantosFiltros, type Filtros } from './components/FiltrosEstante';
 import { leitorIsbnDisponivel } from './components/LeitorIsbn';
@@ -282,13 +284,29 @@ export default function App() {
     }
   }
 
-  async function salvarLeitura(dados: DadosLeitura) {
-    if (!leituraEmEdicao || salvandoRef.current) return;
+  // Ao chegar à última página, a leitura vira um cartão de conclusão (data, nota e favorito).
+  const [conclusao, setConclusao] = useState<{ livroId: string; leituraId: string } | null>(null);
+  const [festaLeitura, setFestaLeitura] = useState<string | null>(null);
+  const encerrarFestaLeitura = useCallback(() => setFestaLeitura(null), []);
+  function oferecerConclusao(livro: Livro, leituraId: string, pagina: number) {
+    if (livro.paginas && pagina >= livro.paginas) setConclusao({ livroId: livro.id, leituraId });
+  }
+  async function confirmarConclusao(extra: { dataFim: string; nota: number | null; favorito: boolean }) {
+    const livro = livros.find(l => l.id === conclusao?.livroId);
+    const leitura = livro?.historico?.find(h => h.id === conclusao?.leituraId);
+    if (!livro || !leitura) { setConclusao(null); return; }
+    const ok = await salvarLeitura({ status: 'concluido', paginaAtual: livro.paginas ?? leitura.paginaAtual, dataInicio: leitura.dataInicio ?? null,
+      dataFim: extra.dataFim, nota: extra.nota, favorito: extra.favorito }, { livro, leitura });
+    if (ok) { setConclusao(null); setFestaLeitura(`Leitura concluída: ${livro.titulo} 📖`); }
+  }
+
+  async function salvarLeitura(dados: DadosLeitura, alvo = leituraEmEdicao): Promise<boolean> {
+    if (!alvo || salvandoRef.current) return false;
     salvandoRef.current = true;
     setSalvando(true);
     setErroArmazenamento('');
     try {
-      const { livro, leitura } = leituraEmEdicao;
+      const { livro, leitura } = alvo;
       if (modoLocal) {
         const id = leitura?.id ?? crypto.randomUUID();
         const registro: HistoricoLeitura = {
@@ -302,15 +320,17 @@ export default function App() {
           ...v, historico, status: registro.status, nota: registro.nota,
           favorito: registro.favorito, paginaAtual: registro.paginaAtual,
           dataInicio: registro.dataInicio, dataFim: registro.dataFim,
-        } : v))) return;
+        } : v))) return false;
       } else {
         if (!usuarioId) throw new Error('Sessão não encontrada.');
         await salvarLeituraSupabase(livro.id, usuarioId, dados, leitura?.id);
         setLivros(await listarLivrosSupabase(usuarioId));
       }
-      setLeituraEmEdicao(null);
+      if (alvo === leituraEmEdicao) setLeituraEmEdicao(null);
+      return true;
     } catch (erro) {
       setErroArmazenamento('Não foi possível salvar a leitura: ' + (erro instanceof Error ? erro.message : String(erro)));
+      return false;
     } finally {
       salvandoRef.current = false;
       setSalvando(false);
@@ -339,6 +359,7 @@ export default function App() {
         await atualizarProgressoSupabase(progresso.livro.id, progresso.leitura.id, usuarioId, pagina);
         setLivros(await listarLivrosSupabase(usuarioId));
       }
+      oferecerConclusao(progresso.livro, progresso.leitura.id, pagina);
       setProgresso(null);
     } catch (erro) {
       setErroArmazenamento('Não foi possível atualizar o progresso: ' + (erro instanceof Error ? erro.message : String(erro)));
@@ -378,6 +399,7 @@ export default function App() {
         setLivros(await listarLivrosSupabase(usuarioId));
       }
       setDiarioTexto(''); setDiarioSpoiler(false); setDiarioPagina(emPorcentagem ? diarioPagina : String(pagina));
+      oferecerConclusao(livro, leitura.id, pagina);
     } catch (erro) { setErroArmazenamento('Não foi possível registrar o diário: ' + (erro instanceof Error ? erro.message : String(erro))); }
     finally { salvandoRef.current = false; setSalvando(false); }
   }
@@ -829,7 +851,14 @@ export default function App() {
           <div className="campo-livro"><label htmlFor="pagina-progresso">Nova página atual</label><input id="pagina-progresso" type="number" min={progresso.leitura.paginaAtual} max={progresso.livro.paginas ?? undefined} value={paginaProgresso} onChange={e => setPaginaProgresso(e.target.value)} required /></div>
           <div className="modal-acoes"><button type="button" className="botao-secundario" disabled={salvando} onClick={() => setProgresso(null)}>Cancelar</button><button type="submit" className="botao-primario" disabled={salvando}>{salvando ? 'Salvando...' : 'Salvar progresso'}</button></div>
         </form></section></div>}
-      {leituraEmEdicao && <FormularioLeitura titulo={leituraEmEdicao.livro.titulo} paginas={leituraEmEdicao.livro.paginas} leitura={leituraEmEdicao.leitura} salvando={salvando} aoSalvar={salvarLeitura} aoFechar={() => { if (!salvando) setLeituraEmEdicao(null); }}/>}
+      {conclusao && (() => {
+        const livro = livros.find(l => l.id === conclusao.livroId);
+        const leitura = livro?.historico?.find(h => h.id === conclusao.leituraId);
+        return livro && leitura && <ConclusaoLeitura livro={livro} leitura={leitura} salvando={salvando}
+          aoConfirmar={extra => void confirmarConclusao(extra)} aoAdiar={() => setConclusao(null)} />;
+      })()}
+      {festaLeitura && <Comemoracao mensagem={festaLeitura} aoTerminar={encerrarFestaLeitura} />}
+      {leituraEmEdicao && <FormularioLeitura titulo={leituraEmEdicao.livro.titulo} paginas={leituraEmEdicao.livro.paginas} leitura={leituraEmEdicao.leitura} salvando={salvando} aoSalvar={async d => { await salvarLeitura(d); }} aoFechar={() => { if (!salvando) setLeituraEmEdicao(null); }}/>}
       {scannerAberto && <ScannerRemoto aoFechar={() => setScannerAberto(false)} />}
       {modalAberto && <FormularioLivro key={editando?.id ?? 'novo-' + (isbnInicial ?? '')} livro={editando} livros={livros} isbnInicial={editando ? undefined : isbnInicial} aoDispensarIsbn={dispensarIsbnEmCadastro} aoSalvar={salvarCadastro} aoMesclar={mesclarCadastro} aoFechar={() => { if (!salvando) { setModalAberto(false); setEditando(null); } }} />}
     </div>
