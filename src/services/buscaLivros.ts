@@ -1,3 +1,5 @@
+import { normalizarAutores, normalizarTitulo } from './normalizarTexto';
+
 export interface LivroEncontrado {
   id: string;
   titulo: string;
@@ -71,7 +73,7 @@ async function consultarGoogle(busca: string, porIsbn: boolean, signal?: AbortSi
     if (!v?.title || !item.id) return [];
     const ids = v.industryIdentifiers ?? [];
     return [{
-      id: 'google:' + item.id, titulo: v.title, autor: (v.authors ?? []).join(', '),
+      id: 'google:' + item.id, titulo: normalizarTitulo(v.title), autor: normalizarAutores(v.authors),
       paginas: typeof v.pageCount === 'number' && v.pageCount > 0 ? v.pageCount : null,
       genero: v.categories?.[0] ?? '',
       capa: (v.imageLinks?.thumbnail ?? v.imageLinks?.smallThumbnail ?? '').replace(/^http:\/\//, 'https://'),
@@ -110,8 +112,8 @@ async function consultarBrasilApi(isbn: string, signal?: AbortSignal): Promise<L
   const sinopseUtil = sinopse.length >= 40 && palavras(sinopse).join(' ') !== palavras(l.title).join(' ');
   return [{
     id: 'brasilapi:' + (l.isbn ?? isbn),
-    titulo: l.subtitle ? l.title + ': ' + l.subtitle : l.title,
-    autor: (l.authors ?? []).join(', '),
+    titulo: normalizarTitulo(l.subtitle ? l.title + ': ' + l.subtitle : l.title),
+    autor: normalizarAutores(l.authors ?? undefined),
     paginas: typeof l.page_count === 'number' && l.page_count > 0 ? l.page_count : null,
     // Os assuntos da CBL são classificações amplas ("Outras literaturas"); não servem como gênero.
     genero: '',
@@ -161,7 +163,7 @@ async function consultarOpenLibrary(busca: string, porIsbn: boolean, signal?: Ab
   return (json.docs ?? []).flatMap((item): LivroEncontrado[] => {
     if (!item.title || !item.key) return [];
     return [{
-      id: 'openlibrary:' + item.key, titulo: item.title, autor: (item.author_name ?? []).join(', '),
+      id: 'openlibrary:' + item.key, titulo: normalizarTitulo(item.title), autor: normalizarAutores(item.author_name),
       paginas: item.number_of_pages_median && item.number_of_pages_median > 0 ? item.number_of_pages_median : null,
       genero: item.subject?.[0] ?? '',
       capa: item.cover_i ? 'https://covers.openlibrary.org/b/id/' + item.cover_i + '-M.jpg' : '',
